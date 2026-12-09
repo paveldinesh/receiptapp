@@ -142,6 +142,54 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
     }
   }
 
+  Future<void> _openPageViewer(int index) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: Text('Page ${index + 1} of ${_capturedPages.length}'),
+            actions: [
+              IconButton(
+                tooltip: 'Retake',
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  setState(() {
+                    _capturedPages.removeAt(index);
+                    if (index < _ocrResults.length) _ocrResults.removeAt(index);
+                    if (_capturedPages.isEmpty) _lastParsedData = null;
+                  });
+                },
+              ),
+              IconButton(
+                tooltip: 'Delete page',
+                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  setState(() {
+                    _capturedPages.removeAt(index);
+                    if (index < _ocrResults.length) _ocrResults.removeAt(index);
+                    if (_capturedPages.isEmpty) _lastParsedData = null;
+                  });
+                },
+              ),
+            ],
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 4.0,
+              child: Image.file(File(_capturedPages[index])),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _finishAndGoToPreview() {
     if (_capturedPages.isEmpty) return;
     context.pushReplacement(
@@ -195,6 +243,22 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                   border: Border.all(color: Colors.white24)),
                 child: const Icon(Icons.close_rounded, color: Colors.white, size: 22)))),
 
+          if (_capturedPages.isNotEmpty)
+            Positioned(
+              top: topPadding + 16,
+              right: 68,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  minimumSize: const Size(48, 40),
+                ),
+                onPressed: _finishAndGoToPreview,
+                child: Text('Done (${_capturedPages.length})'),
+              ),
+            ),
+
           Positioned(
             top: topPadding + 16,
             right: 16,
@@ -212,51 +276,53 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                   color: _isFlashOn ? AppColors.warningBorder : Colors.white,
                   size: 22)))),
 
-          // ── Floating Multi-page Roll Preview Tray ──
+          // ── Thumbnail Strip Above Shutter ──
           if (_capturedPages.isNotEmpty)
             Positioned(
-              bottom: bottomPadding + 130,
-              left: spaceLg,
-              right: spaceLg,
+              bottom: bottomPadding + 124,
+              left: spaceMd,
+              right: spaceMd,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm),
+                padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: spaceSm),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1B1B18).withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.primaryMid, width: 1.5)),
+                  color: Colors.black.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 child: Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.file(
-                        File(_capturedPages.last),
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover)),
-                    const SizedBox(width: spaceSm),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '${_capturedPages.length} ${_capturedPages.length == 1 ? 'page' : 'pages'}',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white70),
+                      ),
+                    ),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${_capturedPages.length} ${_capturedPages.length == 1 ? 'Page' : 'Pages'} Captured',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700)),
-                          Text(
-                            'Tap shutter for next page section',
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white70)),
-                        ])),
-                    GestureDetector(
-                      onTap: _finishAndGoToPreview,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10)),
-                        child: Text(
-                          'Review →',
-                          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Colors.black, fontWeight: FontWeight.w800)))),
-                  ]))),
+                      child: SizedBox(
+                        height: 48,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _capturedPages.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) => GestureDetector(
+                            onTap: () => _openPageViewer(index),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(
+                                File(_capturedPages[index]),
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
           // ── Bottom Action Control Deck ──
           Positioned(
