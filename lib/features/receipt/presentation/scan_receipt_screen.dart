@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:camera/camera.dart'; 
 import 'receipt_controller.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/services/ocr_service.dart';
 import '../../../theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
@@ -34,6 +35,8 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   final List<String> _capturedPages = [];
   final List<String> _ocrResults = [];
   Map<String, dynamic>? _lastParsedData;
+  // TODO-remove-before-merge: temporary debug metrics for tuning blur/luminance
+  ImageQualityMetrics? _lastQualityMetrics;
 
   @override
   void initState() {
@@ -64,8 +67,11 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   Future<void> _handleImageFile(File file) async {
     setState(() => _isProcessing = true);
     try {
-      final readable = await OcrService.isImageReadable(file);
-      if (!readable) {
+      final metrics = await OcrService.measureImageQuality(file);
+      if (kScanDebugOverlay && mounted) {
+        setState(() => _lastQualityMetrics = metrics);
+      }
+      if (!metrics.isReadable) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -272,6 +278,24 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                   border: Border.all(color: Colors.white24)),
                 child: const Icon(Icons.close_rounded, color: Colors.white, size: 22)))),
 
+          // TODO-remove-before-merge: temporary debug overlay for blur/luminance tuning
+          if (kScanDebugOverlay && _lastQualityMetrics != null)
+            Positioned(
+              top: topPadding + 68,
+              left: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'lum: ${_lastQualityMetrics!.luminance.toStringAsFixed(1)} | var: ${_lastQualityMetrics!.variance.toStringAsFixed(1)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ),
+
           if (_capturedPages.isNotEmpty)
             Positioned(
               top: topPadding + 16,
@@ -306,6 +330,24 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                   size: 22)))),
 
           // ── Thumbnail Strip Above Shutter ──
+          // TODO-remove-before-merge: temporary debug overlay for blur/luminance tuning
+          if (kScanDebugOverlay && _lastQualityMetrics != null)
+            Positioned(
+              top: topPadding + 68,
+              left: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'lum: ${_lastQualityMetrics!.luminance.toStringAsFixed(1)} | var: ${_lastQualityMetrics!.variance.toStringAsFixed(1)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ),
+
           if (_capturedPages.isNotEmpty)
             Positioned(
               bottom: bottomPadding + 124,
@@ -389,7 +431,25 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                     )),
                   GestureDetector(
                     onTap: () {
-                      if (_capturedPages.isNotEmpty) {
+                      // TODO-remove-before-merge: temporary debug overlay for blur/luminance tuning
+          if (kScanDebugOverlay && _lastQualityMetrics != null)
+            Positioned(
+              top: topPadding + 68,
+              left: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'lum: ${_lastQualityMetrics!.luminance.toStringAsFixed(1)} | var: ${_lastQualityMetrics!.variance.toStringAsFixed(1)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              ),
+            ),
+
+          if (_capturedPages.isNotEmpty) {
                         _finishAndGoToPreview();
                       } else {
                         context.pushReplacement('/preview');

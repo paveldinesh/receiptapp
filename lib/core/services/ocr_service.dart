@@ -7,38 +7,56 @@ import 'package:http/http.dart' as http;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as img;
 
-bool _measureImageQualitySync(String path) {
+/// Minimum mean luminance (0-255) for an image to be considered bright enough for OCR.
+const double kMinLuminance = 35.0;
+
+/// Minimum Laplacian variance at ~800px width for an image to be considered sharp enough for OCR.
+const double kMinLaplacianVariance = 15.0;
+
+class ImageQualityMetrics {
+  final double luminance;
+  final double variance;
+  final bool isReadable;
+  const ImageQualityMetrics({
+    required this.luminance,
+    required this.variance,
+    required this.isReadable,
+  });
+}
+
+ImageQualityMetrics _measureImageQualitySync(String path) {
   try {
     final bytes = File(path).readAsBytesSync();
     final decoded = img.decodeImage(bytes);
-    if (decoded == null) return true;
-    final small = img.copyResize(decoded, width: 200);
-    final gray = img.grayscale(small);
+    if (decoded == null) {
+      return const ImageQualityMetrics(luminance: 255, variance: 999, isReadable: true);
+    }
 
+    // Separate luminance check on a fast 200px-wide grayscale copy
+    final lumSample = img.grayscale(img.copyResize(decoded, width: min(200, decoded.width)));
     double sumLum = 0;
-    final w = gray.width;
-    final h = gray.height;
-    final count = w * h;
-    if (count == 0) return true;
-
-    for (int y = 0; y < h; y++) {
-      for (int x = 0; x < w; x++) {
-        sumLum += gray.getPixel(x, y).r;
+    final lumCount = lumSample.width * lumSample.height;
+    for (int y = 0; y < lumSample.height; y++) {
+      for (int x = 0; x < lumSample.width; x++) {
+        sumLum += lumSample.getPixel(x, y).r;
       }
     }
-    final meanLum = sumLum / count;
-    if (meanLum < 35) return false;
+    final meanLum = lumCount > 0 ? sumLum / lumCount : 255.0;
 
+    // Sharpness check at ~800px wide so blur isn't smoothed away by downscaling
+    final sharpSample = img.grayscale(
+      decoded.width > 800 ? img.copyResize(decoded, width: 800) : decoded,
+    );
     double sumLap = 0;
     double sumLapSq = 0;
     int interior = 0;
-    for (int y = 1; y < h - 1; y++) {
-      for (int x = 1; x < w - 1; x++) {
-        final c = gray.getPixel(x, y).r;
-        final lap = (gray.getPixel(x - 1, y).r +
-                gray.getPixel(x + 1, y).r +
-                gray.getPixel(x, y - 1).r +
-                gray.getPixel(x, y + 1).r -
+    for (int y = 1; y < sharpSample.height - 1; y++) {
+      for (int x = 1; x < sharpSample.width - 1; x++) {
+        final c = sharpSample.getPixel(x, y).r;
+        final lap = (sharpSample.getPixel(x - 1, y).r +
+                sharpSample.getPixel(x + 1, y).r +
+                sharpSample.getPixel(x, y - 1).r +
+                sharpSample.getPixel(x, y + 1).r -
                 4 * c)
             .toDouble();
         sumLap += lap;
@@ -46,23 +64,31 @@ bool _measureImageQualitySync(String path) {
         interior++;
       }
     }
-    if (interior == 0) return true;
-    final meanLap = sumLap / interior;
-    final variance = (sumLapSq / interior) - (meanLap * meanLap);
-    return variance >= 15.0;
+    final variance = interior > 0
+        ? (sumLapSq / interior) - pow(sumLap / interior, 2).toDouble()
+        : 999.0;
+
+    final readable = meanLum >= kMinLuminance && variance >= kMinLaplacianVariance;
+    return ImageQualityMetrics(luminance: meanLum, variance: variance, isReadable: readable);
   } catch (_) {
-    return true;
+    return const ImageQualityMetrics(luminance: 255, variance: 999, isReadable: true);
   }
 }
 
 class OcrService {
-  /// Returns false if the image is too dark or too blurry for reliable OCR.
-  static Future<bool> isImageReadable(File file) async {
+  /// Measures luminance and Laplacian variance in a background isolate.
+  static Future<ImageQualityMetrics> measureImageQuality(File file) async {
     try {
       return await compute(_measureImageQualitySync, file.path);
     } catch (_) {
-      return true;
+      return const ImageQualityMetrics(luminance: 255, variance: 999, isReadable: true);
     }
+  }
+
+  /// Returns false if the image is too dark or too blurry for reliable OCR.
+  static Future<bool> isImageReadable(File file) async {
+    final metrics = await measureImageQuality(file);
+    return metrics.isReadable;
   }
 
   /// Runs Google ML Kit local OCR pipeline after pre-processing low contrast images
