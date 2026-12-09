@@ -13,16 +13,39 @@ class MainShell extends StatelessWidget {
       final active = loc.startsWith(path);
       return Tooltip(
         message: label,
-        child: InkResponse(
-          onTap: () => context.go(path),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: active ? Colors.white : Colors.transparent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: () => context.go(path),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: EdgeInsets.symmetric(horizontal: active ? 14 : 12, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                color: active ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 24,
+                    color: active ? Colors.white : AppColors.navBarInactiveIcon,
+                  ),
+                  if (active) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            child: Icon(icon, color: active ? AppColors.primary : AppColors.navBarInactiveIcon),
           ),
         ),
       );
@@ -32,31 +55,57 @@ class MainShell extends StatelessWidget {
       extendBody: true,
       body: child,
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: Container(
-          height: 64,
-          decoration: BoxDecoration(
-            color: AppColors.navBarBackground,
-            borderRadius: BorderRadius.circular(32),
-          ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            item(Icons.home_rounded, 'Home', '/home'),
-            item(Icons.bar_chart_rounded, 'Stats', '/analytics'),
-            Tooltip(
-              message: 'Scan receipt',
-              child: InkResponse(
-                onTap: () => context.push('/scan'),
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: const BoxDecoration(color: AppColors.dotYellow, shape: BoxShape.circle),
-                  child: const Icon(Icons.add_rounded, color: AppColors.primary, size: 28),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              color: AppColors.navBarBackground,
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
-              ),
+              ],
             ),
-            item(Icons.search_rounded, 'Search', '/search'),
-            item(Icons.shield_rounded, 'Warranty', '/warranty'),
-          ]),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                item(Icons.home_rounded, 'Home', '/home'),
+                item(Icons.bar_chart_rounded, 'Stats', '/analytics'),
+                Tooltip(
+                  message: 'Scan receipt',
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () => context.push('/scan'),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: AppColors.dotYellow,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(Icons.add_rounded, color: AppColors.primary, size: 24),
+                      ),
+                    ),
+                  ),
+                ),
+                item(Icons.search_rounded, 'Search', '/search'),
+                item(Icons.shield_rounded, 'Warranty', '/warranty'),
+              ],
+            ),
+          ),
         ),
       ),
     );
