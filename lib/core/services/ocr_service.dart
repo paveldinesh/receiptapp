@@ -2,56 +2,64 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as img;
+
+bool _measureImageQualitySync(String path) {
+  try {
+    final bytes = File(path).readAsBytesSync();
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return true;
+    final small = img.copyResize(decoded, width: 200);
+    final gray = img.grayscale(small);
+
+    double sumLum = 0;
+    final w = gray.width;
+    final h = gray.height;
+    final count = w * h;
+    if (count == 0) return true;
+
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        sumLum += gray.getPixel(x, y).r;
+      }
+    }
+    final meanLum = sumLum / count;
+    if (meanLum < 35) return false;
+
+    double sumLap = 0;
+    double sumLapSq = 0;
+    int interior = 0;
+    for (int y = 1; y < h - 1; y++) {
+      for (int x = 1; x < w - 1; x++) {
+        final c = gray.getPixel(x, y).r;
+        final lap = (gray.getPixel(x - 1, y).r +
+                gray.getPixel(x + 1, y).r +
+                gray.getPixel(x, y - 1).r +
+                gray.getPixel(x, y + 1).r -
+                4 * c)
+            .toDouble();
+        sumLap += lap;
+        sumLapSq += lap * lap;
+        interior++;
+      }
+    }
+    if (interior == 0) return true;
+    final meanLap = sumLap / interior;
+    final variance = (sumLapSq / interior) - (meanLap * meanLap);
+    return variance >= 15.0;
+  } catch (_) {
+    return true;
+  }
+}
 
 class OcrService {
   /// Returns false if the image is too dark or too blurry for reliable OCR.
   static Future<bool> isImageReadable(File file) async {
     try {
-      final bytes = await file.readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) return true;
-      final small = img.copyResize(decoded, width: 200);
-      final gray = img.grayscale(small);
-
-      double sumLum = 0;
-      final w = gray.width;
-      final h = gray.height;
-      final count = w * h;
-      if (count == 0) return true;
-
-      for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-          sumLum += gray.getPixel(x, y).r;
-        }
-      }
-      final meanLum = sumLum / count;
-      if (meanLum < 35) return false;
-
-      // Laplacian variance for blur detection
-      double sumLap = 0;
-      double sumLapSq = 0;
-      int interior = 0;
-      for (int y = 1; y < h - 1; y++) {
-        for (int x = 1; x < w - 1; x++) {
-          final c = gray.getPixel(x, y).r;
-          final lap = (gray.getPixel(x - 1, y).r +
-                  gray.getPixel(x + 1, y).r +
-                  gray.getPixel(x, y - 1).r +
-                  gray.getPixel(x, y + 1).r -
-                  4 * c)
-              .toDouble();
-          sumLap += lap;
-          sumLapSq += lap * lap;
-          interior++;
-        }
-      }
-      if (interior == 0) return true;
-      final meanLap = sumLap / interior;
-      final variance = (sumLapSq / interior) - (meanLap * meanLap);
-      return variance >= 15.0;
+      return await compute(_measureImageQualitySync, file.path);
     } catch (_) {
       return true;
     }
