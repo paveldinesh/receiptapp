@@ -45,6 +45,55 @@ class CloudFunctionsService {
     return items;
   }
 
+  double? _extractTotalFromText(String text) {
+    final money = RegExp(r'(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)');
+    for (final line in text.split('\n').reversed) {
+      final l = line.toLowerCase();
+      if (l.contains('subtotal') || l.contains('sub total')) continue;
+      if (RegExp(r'\b(grand\s*total|total|net|payable|amt)\b').hasMatch(l)) {
+        final all = money.allMatches(line).toList();
+        if (all.isNotEmpty) {
+          final val = double.tryParse(all.last.group(1)!.replaceAll(',', ''));
+          if (val != null && val > 0) return val;
+        }
+      }
+    }
+    return null;
+  }
+
+  void _resolveTotal(Map<String, dynamic> map, String ocrText) {
+    final rawTotal = (map['totalAmount'] as num?)?.toDouble();
+    if (rawTotal != null && rawTotal > 0) {
+      map['computed'] = false;
+      return;
+    }
+
+    final textTotal = _extractTotalFromText(ocrText);
+    if (textTotal != null && textTotal > 0) {
+      map['totalAmount'] = textTotal;
+      map['computed'] = false;
+      return;
+    }
+
+    final items = map['line_items'] as List?;
+    if (items != null && items.isNotEmpty) {
+      double sum = 0;
+      for (final item in items) {
+        if (item is Map) {
+          sum += (item['amount'] as num?)?.toDouble() ?? 0.0;
+        }
+      }
+      if (sum > 0) {
+        map['totalAmount'] = sum;
+        map['computed'] = true;
+        return;
+      }
+    }
+
+    map['totalAmount'] = null;
+    map['computed'] = false;
+  }
+
   Future<Map<String, dynamic>> parseReceiptText(String ocrText, {bool isFirebaseAvailable = false}) async {
     String? cloudError;
     if (isFirebaseAvailable) {
@@ -61,6 +110,7 @@ class CloudFunctionsService {
             final localItems = parseLineItems(ocrText);
             if (localItems.isNotEmpty) map['line_items'] = localItems;
           }
+          _resolveTotal(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -72,6 +122,7 @@ class CloudFunctionsService {
             final localItems = parseLineItems(ocrText);
             if (localItems.isNotEmpty) map['line_items'] = localItems;
           }
+          _resolveTotal(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -112,20 +163,7 @@ class CloudFunctionsService {
       category = 'Health';
     }
 
-    // Replace the local total extraction:
-    double totalAmount = 0;
-    final money = RegExp(r'(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)');
-    for (final line in text.split('\n').reversed) {
-      final l = line.toLowerCase();
-      if (l.contains('subtotal') || l.contains('sub total')) continue;
-      if (RegExp(r'total|net amount|amount due|amt due').hasMatch(l)) {
-        final all = money.allMatches(line).toList();
-        if (all.isNotEmpty) {
-          totalAmount = double.tryParse(all.last.group(1)!.replaceAll(',', '')) ?? 0;
-          break;
-        }
-      }
-    }
+    final totalAmount = _extractTotalFromText(text);
 
     final currency = lowerText.contains('\$') ? '\$' : '₹';
     final invRegex = RegExp(r'(?:bill\s*no|inv|invoice|receipt\s*#?)[:\s]+([a-zA-Z0-9\-]+)', caseSensitive: false);
@@ -134,20 +172,22 @@ class CloudFunctionsService {
 
     final lineItems = parseLineItems(text);
 
-    return {
+    final result = <String, dynamic>{
       'source': 'local',
       'merchant': '',
       'category': category,
       'purchaseDate': null,
       'currency': currency,
-      'subtotal': totalAmount > 0 ? totalAmount : null,
+      'subtotal': totalAmount,
       'tax': 0.0,
-      'totalAmount': totalAmount > 0 ? totalAmount : null,
+      'totalAmount': totalAmount,
       'paymentMethod': lowerText.contains('card') ? 'Credit Card' : 'UPI',
       'invoiceNumber': invMatch?.group(1) ?? '',
       'warrantyMonths': warrantyMonths,
       'products': [],
       'line_items': lineItems,
     };
+    _resolveTotal(result, text);
+    return result;
   }
 }

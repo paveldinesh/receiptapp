@@ -47,6 +47,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   List<String> _candidates = [];
   String? _merchantKey;
   bool _totalMissing = false;
+  bool _totalComputed = false;
   String? _cloudError;
   // TODO-remove-before-merge: temporary debug raw parse output
   String? _debugRaw;
@@ -126,6 +127,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _debugRaw = data['debugRaw']?.toString();
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
       _totalMissing = rawTotal == null || rawTotal <= 0;
+      _totalComputed = data['computed'] == true;
       _selectedCategory = data['category'] ?? 'Other';
       
       String merchantVal = data['merchant'] ?? '';
@@ -849,7 +851,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               decoration: InputDecoration(
                                 hintText: '0.00',
-                                helperText: _totalMissing ? "Couldn't read the total, please enter it" : null,
+                                helperText: _totalMissing
+                                    ? "Couldn't read the total, please enter it"
+                                    : (_totalComputed ? 'Computed from items, please verify' : null),
                                 helperStyle: const TextStyle(color: AppColors.warning),
                               ),
                               validator: (val) {
