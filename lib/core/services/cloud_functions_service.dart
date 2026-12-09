@@ -4,6 +4,47 @@ import 'package:flutter/foundation.dart';
 import '../constants/app_constants.dart';
 
 class CloudFunctionsService {
+  static final _skipRow = RegExp(
+    r'\b(description|qty|rate|amnt|bill|total|tax|gst|thank|tel|mob|date|invoice)\b',
+    caseSensitive: false,
+  );
+
+  static final _rowPattern = RegExp(
+    r'^([A-Za-z][A-Za-z0-9\s\./\-&]*?)\s+(\d+(?:\.\d+)?)\s*(?:[A-Za-z]{1,6})?\s+(\d+(?:,\d{3})*\.\d{1,2})\s+(\d+(?:,\d{3})*\.\d{1,2})\s*$',
+  );
+
+  /// Parses itemized rows from OCR text into `{name, quantity, rate, amount}`.
+  List<Map<String, dynamic>> parseLineItems(String ocrText) {
+    final lines = ocrText.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    final items = <Map<String, dynamic>>[];
+
+    for (final line in lines) {
+      if (_skipRow.hasMatch(line)) continue;
+
+      final match = _rowPattern.firstMatch(line);
+      if (match != null) {
+        final name = match.group(1)!.trim();
+        final qty = double.tryParse(match.group(2)!) ?? 1.0;
+        final rate = double.tryParse(match.group(3)!.replaceAll(',', '')) ?? 0.0;
+        final amount = double.tryParse(match.group(4)!.replaceAll(',', '')) ?? 0.0;
+        if (name.isNotEmpty && amount > 0) {
+          items.add({
+            'name': name,
+            'quantity': qty == qty.roundToDouble() ? qty.toInt() : qty,
+            'rate': rate,
+            'amount': amount,
+          });
+        }
+      } else if (items.isNotEmpty &&
+          !RegExp(r'\d').hasMatch(line) &&
+          RegExp(r'[A-Za-z]').hasMatch(line)) {
+        // Continuation of previous item's wrapped name
+        items.last['name'] = '${items.last['name']} $line';
+      }
+    }
+    return items;
+  }
+
   Future<Map<String, dynamic>> parseReceiptText(String ocrText, {bool isFirebaseAvailable = false}) async {
     String? cloudError;
     if (isFirebaseAvailable) {
@@ -15,12 +56,22 @@ class CloudFunctionsService {
         final dynamic rawData = result.data;
         if (rawData is Map) {
           final map = {...Map<String, dynamic>.from(rawData), 'source': 'gemini'};
+          final aiItems = map['line_items'] as List?;
+          if (aiItems == null || aiItems.isEmpty) {
+            final localItems = parseLineItems(ocrText);
+            if (localItems.isNotEmpty) map['line_items'] = localItems;
+          }
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
           return map;
         } else if (rawData is String) {
           final map = {...Map<String, dynamic>.from(json.decode(rawData)), 'source': 'gemini'};
+          final aiItems = map['line_items'] as List?;
+          if (aiItems == null || aiItems.isEmpty) {
+            final localItems = parseLineItems(ocrText);
+            if (localItems.isNotEmpty) map['line_items'] = localItems;
+          }
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -81,6 +132,8 @@ class CloudFunctionsService {
     final invMatch = invRegex.firstMatch(text);
     int? warrantyMonths;
 
+    final lineItems = parseLineItems(text);
+
     return {
       'source': 'local',
       'merchant': '',
@@ -94,6 +147,7 @@ class CloudFunctionsService {
       'invoiceNumber': invMatch?.group(1) ?? '',
       'warrantyMonths': warrantyMonths,
       'products': [],
+      'line_items': lineItems,
     };
   }
 }
