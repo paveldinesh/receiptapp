@@ -164,7 +164,7 @@ class ProfileScreen extends ConsumerWidget {
                     onTap: () {}),
                   _MenuItem(
                     icon: Icons.info_outline_rounded,
-                    label: 'About ReceiptVault',
+                    label: 'About Slipo',
                     isDark: isDark,
                     cardBg: cardBg,
                     textPrimary: textPrimary,
@@ -196,7 +196,7 @@ class ProfileScreen extends ConsumerWidget {
 
               // ── Version ───────────────────────────────────────────────────
               Center(
-                child: Text('ReceiptVault v1.0.0', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: textSec))),
+                child: Text('Slipo v1.0.0', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: textSec))),
             ]))));
   }
 }

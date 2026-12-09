@@ -1,5 +1,5 @@
 class AppConstants {
-  static const String appName = 'ReceiptVault';
+  static const String appName = 'Slipo';
   static const String currencyRupee = '₹';
   static const String currencyUsd = '\$';
   
