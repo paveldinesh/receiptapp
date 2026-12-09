@@ -13,6 +13,12 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-09] `test/scan_and_parser_test.dart` — added unit tests for `parseLineItems` (4-row table, header skip, wrapped name) and `TOTAL 778.50` with `computed: false`.
+- [2026-12-09] `receipt_preview_screen.dart` — clear date field and show `"Date not found, please check"` when `purchaseDate` is missing.
+- [2026-12-09] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — resolve total from OCR keywords or `line_items` sum with `computed` flag instead of `0.00`.
+- [2026-12-09] `cloud_functions_service.dart` — added `parseLineItems` with wrapped-name joining and fallback when AI returns empty `line_items`.
+- [2026-12-09] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — added `debugRaw` parse output and collapsible viewer behind `kScanDebugOverlay`.
+
 - [2026-12-09] `test/scan_and_parser_test.dart` — added unit tests for picker guard, null total parser, and `OcrService.isImageReadable` (dark, sharp, blurred).
 - [2026-12-09] `ocr_service.dart` & `scan_receipt_screen.dart` — measure Laplacian variance at ~800px wide with named thresholds (`kMinLuminance`, `kMinLaplacianVariance`) and temporary `kScanDebugOverlay`.
 - [2026-12-09] `ocr_service.dart` — offloaded `isImageReadable` decode/grayscale/blur check to background isolate via `compute()`.
