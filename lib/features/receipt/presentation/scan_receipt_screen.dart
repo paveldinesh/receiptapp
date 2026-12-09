@@ -27,6 +27,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   List<CameraDescription>? _cameras;
   bool _isCameraInitialized = false;
   bool _isProcessing = false;
+  bool _isPicking = false;
   bool _isFlashOn = false;
 
   final List<String> _capturedPages = [];
@@ -43,7 +44,8 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   }
 
   Future<void> _capturePage({required ImageSource source}) async {
-    if (_isProcessing) return;
+    if (_isPicking || _isProcessing) return;
+    setState(() => _isPicking = true);
     try {
       final pickedFile = await _picker.pickImage(source: source);
       if (pickedFile == null) return;
@@ -53,6 +55,8 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to analyze image: $e'), backgroundColor: AppColors.error));
       }
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
     }
   }
 
@@ -107,7 +111,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   }
 
   Future<void> _captureLiveViewfinderPage() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized || _isProcessing) return;
+    if (_cameraController == null || !_cameraController!.value.isInitialized || _isPicking || _isProcessing) return;
 
     try {
       final XFile capturedFile = await _cameraController!.takePicture();
@@ -269,19 +273,25 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   GestureDetector(
-                    onTap: _importFromGallery,
-                    child: const _ControlBtn(icon: Icons.photo_library_outlined, label: 'Gallery')),
+                    onTap: (_isPicking || _isProcessing) ? null : _importFromGallery,
+                    child: Opacity(
+                      opacity: (_isPicking || _isProcessing) ? 0.4 : 1.0,
+                      child: const _ControlBtn(icon: Icons.photo_library_outlined, label: 'Gallery'),
+                    )),
                   GestureDetector(
-                    onTap: _captureLiveViewfinderPage,
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 4)),
-                      padding: const EdgeInsets.all(4),
+                    onTap: (_isPicking || _isProcessing) ? null : _captureLiveViewfinderPage,
+                    child: Opacity(
+                      opacity: (_isPicking || _isProcessing) ? 0.4 : 1.0,
                       child: Container(
-                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)))),
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 4)),
+                        padding: const EdgeInsets.all(4),
+                        child: Container(
+                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle))),
+                    )),
                   GestureDetector(
                     onTap: () {
                       if (_capturedPages.isNotEmpty) {
