@@ -31,6 +31,11 @@ class ReceiptPreviewScreen extends ConsumerStatefulWidget {
     this.existingReceipt,
   });
 
+  static bool looksLikeWarrantyCard(String? ocrText) {
+    if (ocrText == null || ocrText.isEmpty) return false;
+    return RegExp(r'\b(warranty|guarantee|warrenty)\b', caseSensitive: false).hasMatch(ocrText);
+  }
+
   @override
   ConsumerState<ReceiptPreviewScreen> createState() => _ReceiptPreviewScreenState();
 }
@@ -49,6 +54,8 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   bool _totalMissing = false;
   bool _totalComputed = false;
   bool _dateMissing = false;
+  bool _isWarrantyCard = false;
+  bool _showWarrantyBanner = false;
   String? _cloudError;
   // TODO-remove-before-merge: temporary debug raw parse output
   String? _debugRaw;
@@ -111,6 +118,11 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
     });
 
     if (widget.existingReceipt == null) {
+      if (ReceiptPreviewScreen.looksLikeWarrantyCard(widget.ocrText)) {
+        _isWarrantyCard = true;
+        _hasWarranty = true;
+        _showWarrantyBanner = true;
+      }
       if (widget.parsedData != null) {
         _applyParsedData(widget.parsedData!);
       } else if (widget.ocrText != null && _effectiveImagePath != null) {
@@ -404,15 +416,17 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
 
   Future<void> _save() async {
     if (_formKey.currentState?.validate() ?? false) {
-      final total = double.parse(_amountController.text.trim());
-      final tax = double.parse(_taxController.text.trim());
+      final total = _isWarrantyCard ? 0.0 : (double.tryParse(_amountController.text.trim()) ?? 0.0);
+      final tax = _isWarrantyCard ? 0.0 : (double.tryParse(_taxController.text.trim()) ?? 0.0);
       final subtotal = total - tax;
       final isFirebase = ref.read(firebaseAvailableProvider);
 
       // Convert LineItemModel list → legacy products map format
-      final productsForSave = _lineItems.isNotEmpty
-          ? _lineItems.map((li) => li.toProductMap()).toList()
-          : [{'name': 'General Purchase', 'quantity': 1, 'price': subtotal}];
+      final productsForSave = _isWarrantyCard
+          ? <Map<String, dynamic>>[]
+          : (_lineItems.isNotEmpty
+              ? _lineItems.map((li) => li.toProductMap()).toList()
+              : [{'name': 'General Purchase', 'quantity': 1, 'price': subtotal}]);
 
       try {
         if (widget.existingReceipt != null) {
@@ -446,8 +460,8 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                 ? _invoiceController.text.trim()
                 : 'INV-${DateTime.now().millisecondsSinceEpoch.toString().substring(5)}',
             products: productsForSave,
-            ocrText: widget.ocrText ?? 'Manual entry',
-            warrantyMonths: _hasWarranty ? _warrantyMonths : null,
+            ocrText: _isWarrantyCard ? 'WARRANTY_CARD' : (widget.ocrText ?? 'Manual entry'),
+            warrantyMonths: (_isWarrantyCard || _hasWarranty) ? _warrantyMonths : null,
             imageFile: _effectiveImagePath != null ? File(_effectiveImagePath!) : null,
             isFirebaseAvailable: isFirebase);
         }
@@ -819,12 +833,65 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                     const SizedBox(height: spaceMd),
                   ],
 
-                  // ── Items section (ALWAYS shown, position fixed) ──────────
-                  _buildItemsSection(isDark),
+                  // ── Bill / Warranty card switch ──────────────────────────
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment<bool>(value: false, label: Text('Bill')),
+                        ButtonSegment<bool>(value: true, label: Text('Warranty card')),
+                      ],
+                      selected: {_isWarrantyCard},
+                      onSelectionChanged: (s) {
+                        setState(() {
+                          _isWarrantyCard = s.first;
+                          if (_isWarrantyCard) _hasWarranty = true;
+                        });
+                      },
+                    ),
+                  ),
                   const SizedBox(height: spaceMd),
 
+                  if (_showWarrantyBanner) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.outlineLight),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primary),
+                          const SizedBox(width: spaceSm),
+                          const Expanded(
+                            child: Text('Looks like a warranty card. Switch to Bill?'),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _isWarrantyCard = false;
+                              _showWarrantyBanner = false;
+                            }),
+                            child: const Text('Switch'),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => setState(() => _showWarrantyBanner = false),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: spaceMd),
+                  ],
+
+                  // ── Items section (hidden in Warranty card mode) ─────────
+                  if (!_isWarrantyCard) ...[
+                    _buildItemsSection(isDark),
+                    const SizedBox(height: spaceMd),
+                  ],
+
                   // ── Merchant Name ─────────────────────────────────────────
-                  Text('Merchant Name', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
+                  Text(_isWarrantyCard ? 'Product Name' : 'Merchant Name', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
                   const SizedBox(height: spaceSm),
                   TextFormField(
                     controller: _merchantController,
@@ -845,6 +912,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                   ],
                   const SizedBox(height: spaceMd),
 
+                  if (!_isWarrantyCard)
                   Row(
                     children: [
                       Expanded(
