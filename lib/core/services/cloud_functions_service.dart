@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import '../constants/app_constants.dart';
 
 class CloudFunctionsService {
   Future<Map<String, dynamic>> parseReceiptText(String ocrText, {bool isFirebaseAvailable = false}) async {
@@ -13,9 +14,17 @@ class CloudFunctionsService {
         
         final dynamic rawData = result.data;
         if (rawData is Map) {
-          return {...Map<String, dynamic>.from(rawData), 'source': 'gemini'};
+          final map = {...Map<String, dynamic>.from(rawData), 'source': 'gemini'};
+          if (kScanDebugOverlay) {
+            map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
+          }
+          return map;
         } else if (rawData is String) {
-          return {...Map<String, dynamic>.from(json.decode(rawData)), 'source': 'gemini'};
+          final map = {...Map<String, dynamic>.from(json.decode(rawData)), 'source': 'gemini'};
+          if (kScanDebugOverlay) {
+            map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
+          }
+          return map;
         }
       } catch (e) {
         cloudError = e.toString();
@@ -26,6 +35,9 @@ class CloudFunctionsService {
     final local = _parseOcrTextLocally(ocrText);
     if (cloudError != null) {
       local['cloudError'] = cloudError;
+    }
+    if (kScanDebugOverlay) {
+      local['debugRaw'] = {...local, 'ocrTextLength': ocrText.length}.toString();
     }
     return local;
   }

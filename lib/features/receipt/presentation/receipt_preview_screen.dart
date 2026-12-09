@@ -8,6 +8,7 @@ import 'receipt_controller.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/line_item_model.dart';
 import '../domain/receipt_model.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/services/merchant_extractor.dart';
 import '../../../theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
@@ -47,6 +48,8 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   String? _merchantKey;
   bool _totalMissing = false;
   String? _cloudError;
+  // TODO-remove-before-merge: temporary debug raw parse output
+  String? _debugRaw;
   
   DateTime _purchaseDate = DateTime.now();
   String _selectedCategory = 'Other';
@@ -120,6 +123,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _candidates = List<String>.from(data['merchantCandidates'] ?? []);
       _merchantKey = data['merchantKey'] as String?;
       _cloudError = data['cloudError'] as String?;
+      _debugRaw = data['debugRaw']?.toString();
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
       _totalMissing = rawTotal == null || rawTotal <= 0;
       _selectedCategory = data['category'] ?? 'Other';
@@ -985,6 +989,20 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                         ]
                       ])),
                   const SizedBox(height: spaceLg),
+                  // TODO-remove-before-merge: temporary debug raw parse viewer
+                  if (kScanDebugOverlay && _debugRaw != null)
+                    ExpansionTile(
+                      title: const Text('Debug: raw parse'),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(spaceSm),
+                          child: SelectableText(
+                            _debugRaw!,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
                 ]))),
 
           if (authState.isLoading)
