@@ -48,6 +48,45 @@ void main() {
       );
       expect(result['totalAmount'], isNull);
     });
+
+    test('parseLineItems parses 4 regular rows with qty 1 and correct rates', () {
+      const ocr = '''
+SI Description Qty Rate Amnt
+DHE SPECIAL SHARBATH   1.00 NOS   60.00   60.00
+PACKAGE DRINKING WATER 1.00 NOS   18.50   18.50
+SPLENDOUR THALI        1.00 NOS  500.00  500.00
+SOUJI ULARTHIYATHU     1.00 NOS  200.00  200.00
+TOTAL 778.50
+''';
+      final items = CloudFunctionsService().parseLineItems(ocr);
+      expect(items.length, equals(4));
+      expect(items.map((e) => e['quantity']).toList(), equals([1, 1, 1, 1]));
+      expect(items.map((e) => e['rate']).toList(), equals([60.00, 18.50, 500.00, 200.00]));
+      expect(items[0]['name'], equals('DHE SPECIAL SHARBATH'));
+      expect(items[1]['name'], equals('PACKAGE DRINKING WATER'));
+      expect(items[2]['name'], equals('SPLENDOUR THALI'));
+      expect(items[3]['name'], equals('SOUJI ULARTHIYATHU'));
+    });
+
+    test('parseLineItems skips header line and joins wrapped continuation name', () {
+      const ocr = '''
+SI Description Qty Rate Amnt
+PACKAGE DRINKING 1.00 NOS 18.50 18.50
+WATER
+''';
+      final items = CloudFunctionsService().parseLineItems(ocr);
+      expect(items.length, equals(1));
+      expect(items[0]['name'], equals('PACKAGE DRINKING WATER'));
+    });
+
+    test('returns total 778.50 with computed false when TOTAL line is present', () async {
+      final result = await CloudFunctionsService().parseReceiptText(
+        'DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00\nTOTAL 778.50',
+        isFirebaseAvailable: false,
+      );
+      expect(result['totalAmount'], equals(778.50));
+      expect(result['computed'], isFalse);
+    });
   });
 
   group('OcrService.isImageReadable', () {
