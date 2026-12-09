@@ -48,6 +48,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   String? _merchantKey;
   bool _totalMissing = false;
   bool _totalComputed = false;
+  bool _dateMissing = false;
   String? _cloudError;
   // TODO-remove-before-merge: temporary debug raw parse output
   String? _debugRaw;
@@ -146,9 +147,14 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _paymentMethod = data['paymentMethod'] ?? _paymentMethod;
 
       final dateStr = data['purchaseDate'] as String?;
-      if (dateStr != null) {
-        _purchaseDate = DateTime.tryParse(dateStr) ?? DateTime.now();
+      final parsedDate = dateStr != null ? DateTime.tryParse(dateStr) : null;
+      if (parsedDate != null) {
+        _purchaseDate = parsedDate;
         _dateController.text = DateFormat('d MMMM yyyy').format(_purchaseDate);
+        _dateMissing = false;
+      } else {
+        _dateController.text = '';
+        _dateMissing = true;
       }
 
       final wMonths = data['warrantyMonths'] as int?;
@@ -227,6 +233,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       setState(() {
         _purchaseDate = picked;
         _dateController.text = DateFormat('d MMMM yyyy').format(_purchaseDate);
+        _dateMissing = false;
       });
     }
   }
@@ -873,7 +880,10 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             TextFormField(
                               controller: _taxController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: const InputDecoration(hintText: '0.00')),
+                              decoration: InputDecoration(
+                                hintText: 'Select date',
+                                helperText: _dateMissing ? 'Date not found, please check' : null,
+                                helperStyle: const TextStyle(color: AppColors.warning),hintText: '0.00')),
                           ])),
                     ]),
                   const SizedBox(height: spaceMd),
@@ -890,7 +900,10 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                               controller: _dateController,
                               readOnly: true,
                               onTap: _selectDate,
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
+                                hintText: 'Select date',
+                                helperText: _dateMissing ? 'Date not found, please check' : null,
+                                helperStyle: const TextStyle(color: AppColors.warning),
                                 suffixIcon: Icon(Icons.calendar_today_outlined, size: 18))),
                           ])),
                       const SizedBox(width: spaceMd),
@@ -902,7 +915,10 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             const SizedBox(height: spaceSm),
                             TextFormField(
                               controller: _invoiceController,
-                              decoration: const InputDecoration(hintText: 'INV-XXXX')),
+                              decoration: InputDecoration(
+                                hintText: 'Select date',
+                                helperText: _dateMissing ? 'Date not found, please check' : null,
+                                helperStyle: const TextStyle(color: AppColors.warning),hintText: 'INV-XXXX')),
                           ])),
                     ]),
                   const SizedBox(height: spaceLg),
