@@ -431,25 +431,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                     )),
                   GestureDetector(
                     onTap: () {
-                      // TODO-remove-before-merge: temporary debug overlay for blur/luminance tuning
-          if (kScanDebugOverlay && _lastQualityMetrics != null)
-            Positioned(
-              top: topPadding + 68,
-              left: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'lum: ${_lastQualityMetrics!.luminance.toStringAsFixed(1)} | var: ${_lastQualityMetrics!.variance.toStringAsFixed(1)}',
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
-                ),
-              ),
-            ),
-
-          if (_capturedPages.isNotEmpty) {
+                      if (_capturedPages.isNotEmpty) {
                         _finishAndGoToPreview();
                       } else {
                         context.pushReplacement('/preview');
