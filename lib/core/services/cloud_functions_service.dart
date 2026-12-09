@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 class CloudFunctionsService {
   Future<Map<String, dynamic>> parseReceiptText(String ocrText, {bool isFirebaseAvailable = false}) async {
+    String? cloudError;
     if (isFirebaseAvailable) {
       try {
         final result = await FirebaseFunctions.instance
@@ -17,11 +18,16 @@ class CloudFunctionsService {
           return {...Map<String, dynamic>.from(json.decode(rawData)), 'source': 'gemini'};
         }
       } catch (e) {
+        cloudError = e.toString();
         debugPrint('Cloud Function call failed: $e. Falling back to local parser.');
       }
     }
     
-    return _parseOcrTextLocally(ocrText);
+    final local = _parseOcrTextLocally(ocrText);
+    if (cloudError != null) {
+      local['cloudError'] = cloudError;
+    }
+    return local;
   }
 
   Map<String, dynamic> _parseOcrTextLocally(String text) {
@@ -69,9 +75,9 @@ class CloudFunctionsService {
       'category': category,
       'purchaseDate': null,
       'currency': currency,
-      'subtotal': totalAmount,
+      'subtotal': totalAmount > 0 ? totalAmount : null,
       'tax': 0.0,
-      'totalAmount': totalAmount,
+      'totalAmount': totalAmount > 0 ? totalAmount : null,
       'paymentMethod': lowerText.contains('card') ? 'Credit Card' : 'UPI',
       'invoiceNumber': invMatch?.group(1) ?? '',
       'warrantyMonths': warrantyMonths,

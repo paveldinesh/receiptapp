@@ -45,6 +45,8 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
 
   List<String> _candidates = [];
   String? _merchantKey;
+  bool _totalMissing = false;
+  String? _cloudError;
   
   DateTime _purchaseDate = DateTime.now();
   String _selectedCategory = 'Other';
@@ -117,6 +119,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _hasAppliedParsedData = true;
       _candidates = List<String>.from(data['merchantCandidates'] ?? []);
       _merchantKey = data['merchantKey'] as String?;
+      _cloudError = data['cloudError'] as String?;
+      final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
+      _totalMissing = rawTotal == null || rawTotal <= 0;
       _selectedCategory = data['category'] ?? 'Other';
       
       String merchantVal = data['merchant'] ?? '';
@@ -748,6 +753,34 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                     const SizedBox(height: spaceMd),
                   ],
 
+                  // ── Cloud Function error banner ──────────────────────────
+                  if (_cloudError != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.warningBorder)),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.cloud_off_rounded, color: AppColors.warning, size: 18),
+                          const SizedBox(width: spaceSm),
+                          Expanded(
+                            child: Text(
+                              'Cloud AI unavailable — using local parser.',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.warning, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _effectiveImagePath != null ? _runParserSimulation : null,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: spaceMd),
+                  ],
+
                   // ── AI-parsed banner ─────────────────────────────────────
                   if (_hasAppliedParsedData) ...[
                     Container(
@@ -805,7 +838,11 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             TextFormField(
                               controller: _amountController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: const InputDecoration(hintText: '0.00'),
+                              decoration: InputDecoration(
+                                hintText: '0.00',
+                                helperText: _totalMissing ? "Couldn't read the total, please enter it" : null,
+                                helperStyle: const TextStyle(color: AppColors.warning),
+                              ),
                               validator: (val) {
                                 if (val == null || val.isEmpty || double.tryParse(val) == null) {
                                   return 'Invalid amount';
