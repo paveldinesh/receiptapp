@@ -59,6 +59,7 @@ class MainShell extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Container(
             height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: AppColors.navBarBackground,
               borderRadius: BorderRadius.circular(32),
