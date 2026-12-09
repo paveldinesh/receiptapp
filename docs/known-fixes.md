@@ -13,6 +13,11 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-09] `test/scan_and_parser_test.dart` — added unit tests for picker guard, null total parser, and `OcrService.isImageReadable` (dark, sharp, blurred).
+- [2026-12-09] `ocr_service.dart` & `scan_receipt_screen.dart` — measure Laplacian variance at ~800px wide with named thresholds (`kMinLuminance`, `kMinLaplacianVariance`) and temporary `kScanDebugOverlay`.
+- [2026-12-09] `ocr_service.dart` — offloaded `isImageReadable` decode/grayscale/blur check to background isolate via `compute()`.
+- [2026-12-09] `.github/workflows/build-apk.yml` — added `flutter analyze --fatal-infos` and `flutter test` before APK build, plus `fix/**` branch trigger.
+
 - [2026-12-09] `lib/` — renamed user-visible `ReceiptVault` strings to `Slipo` across `app_constants.dart`, `dashboard_screen.dart`, and `profile_screen.dart`.
 - [2026-12-09] `receipt_preview_screen.dart` — removed duplicate `Add Item` button and moved `Save Receipt` to a sticky `SafeArea` bottom bar.
 - [2026-12-09] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — return `null` when total is unreadable (with inline helper text) and surface Cloud Function errors with a Retry banner.
