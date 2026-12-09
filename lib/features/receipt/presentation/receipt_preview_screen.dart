@@ -551,18 +551,6 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                       ])),
                   const SizedBox(height: spaceSm),
                   // Prominent CTA when truly empty
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _addLineItem,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.primary),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 12)),
-                      icon: const Icon(Icons.add_rounded, size: 16),
-                      label: const Text('Add Item',
-                          style: TextStyle(fontWeight: FontWeight.w700)))),
                 ]))
 
           // ── Item rows ────────────────────────────────────────────────────
@@ -684,6 +672,23 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
     final textColor = isDark ? Colors.white : AppColors.textPrimaryLight;
 
     return Scaffold(
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(spaceLg, spaceSm, spaceLg, spaceMd),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: authState.isLoading ? null : _save,
+              child: const Text('Save Receipt'),
+            ),
+          ),
+        ),
+      ),
       appBar: AppBar(
         title: Text('Confirm Details', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
         leading: IconButton(
@@ -979,20 +984,6 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             ]),
                         ]
                       ])),
-                  const SizedBox(height: spaceLg),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14))),
-                      onPressed: authState.isLoading ? null : _save,
-                      child: Text('Save Receipt', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Colors.white)))),
                   const SizedBox(height: spaceLg),
                 ]))),
 
