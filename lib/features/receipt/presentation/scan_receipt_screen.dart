@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:camera/camera.dart'; 
 import 'receipt_controller.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../../core/services/ocr_service.dart';
 import '../../../theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
 
@@ -63,6 +64,18 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   Future<void> _handleImageFile(File file) async {
     setState(() => _isProcessing = true);
     try {
+      final readable = await OcrService.isImageReadable(file);
+      if (!readable) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Too blurry or too dark, retake'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+        return;
+      }
       final isFirebase = ref.read(firebaseAvailableProvider);
       final parsedData = await ref.read(receiptControllerProvider.notifier).processReceiptImage(file, isFirebase);
 
@@ -227,6 +240,22 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
                       height: _cameraController!.value.previewSize!.width,
                       child: CameraPreview(_cameraController!))))
               : Container(color: Colors.black),
+
+          // ── Document-edge guide overlay ──
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 28, vertical: 120),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
 
           // ── Top Bar Action Controls ──
           Positioned(
