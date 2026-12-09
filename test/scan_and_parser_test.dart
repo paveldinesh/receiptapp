@@ -1,0 +1,101 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:receiptvault_flutter/core/services/cloud_functions_service.dart';
+import 'package:receiptvault_flutter/core/services/ocr_service.dart';
+
+class _PickerGuard {
+  bool isPicking = false;
+  int pickCalls = 0;
+
+  Future<void> pick(Future<void> Function() onPick) async {
+    if (isPicking) return;
+    isPicking = true;
+    try {
+      pickCalls++;
+      await onPick();
+    } finally {
+      isPicking = false;
+    }
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Picker guard', () {
+    test('second pick while active does not call pickImage again', () async {
+      final guard = _PickerGuard();
+      final completer = Completer<void>();
+
+      final first = guard.pick(() => completer.future);
+      final second = guard.pick(() async {});
+
+      expect(guard.pickCalls, equals(1));
+      completer.complete();
+      await Future.wait([first, second]);
+      expect(guard.isPicking, isFalse);
+    });
+  });
+
+  group('CloudFunctionsService local parser', () {
+    test('returns null totalAmount when no total is found', () async {
+      final service = CloudFunctionsService();
+      final result = await service.parseReceiptText(
+        'COFFEE SHOP\nLatte 1\nThank you!',
+        isFirebaseAvailable: false,
+      );
+      expect(result['totalAmount'], isNull);
+    });
+  });
+
+  group('OcrService.isImageReadable', () {
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('ocr_quality_test_');
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('flat dark image fails on luminance', () async {
+      final dark = img.Image(width: 200, height: 200);
+      img.fill(dark, color: img.ColorRgb8(10, 10, 10));
+      final file = File('${tempDir.path}/dark.png')..writeAsBytesSync(img.encodePng(dark));
+
+      final metrics = await OcrService.measureImageQuality(file);
+      expect(metrics.luminance, lessThan(kMinLuminance));
+      expect(metrics.isReadable, isFalse);
+    });
+
+    test('sharp synthetic image with edges passes and blurred copy fails', () async {
+      final sharp = img.Image(width: 800, height: 800);
+      img.fill(sharp, color: img.ColorRgb8(240, 240, 240));
+      // Draw high-contrast checkerboard/bars to simulate crisp text edges
+      for (int y = 100; y < 700; y += 20) {
+        img.fillRect(
+          sharp,
+          x1: 100,
+          y1: y,
+          x2: 700,
+          y2: y + 6,
+          color: img.ColorRgb8(20, 20, 20),
+        );
+      }
+      final sharpFile = File('${tempDir.path}/sharp.png')..writeAsBytesSync(img.encodePng(sharp));
+      final sharpMetrics = await OcrService.measureImageQuality(sharpFile);
+      expect(sharpMetrics.isReadable, isTrue);
+
+      final blurred = img.gaussianBlur(sharp, radius: 12);
+      final blurFile = File('${tempDir.path}/blur.png')..writeAsBytesSync(img.encodePng(blurred));
+      final blurMetrics = await OcrService.measureImageQuality(blurFile);
+      expect(blurMetrics.variance, lessThan(sharpMetrics.variance));
+      expect(blurMetrics.isReadable, isFalse);
+    });
+  });
+}
