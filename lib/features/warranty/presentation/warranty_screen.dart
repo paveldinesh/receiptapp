@@ -193,31 +193,10 @@ class _WarrantyScreenState extends ConsumerState<WarrantyScreen> with SingleTick
                         ],
                       ),
                     ),
-                    Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => context.go('/search'),
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: isDark ? AppColors.surfaceVariantDark : AppColors.softLightFill,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(Icons.search_rounded, color: textPrimary, size: 18),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.surfaceVariantDark : AppColors.softLightFill,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.tune_rounded, color: textPrimary, size: 18),
-                        ),
-                      ],
+                    FilledButton.icon(
+                      onPressed: () => context.push('/warranty/add'),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add warranty'),
                     ),
                   ],
                 ),
@@ -346,6 +325,12 @@ class _WarrantyScreenState extends ConsumerState<WarrantyScreen> with SingleTick
                       Icon(Icons.shield_outlined, size: 52, color: textSec.withValues(alpha: 0.3)),
                       const SizedBox(height: spaceMd),
                       Text('No $filter warranties', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: textSec)),
+                      const SizedBox(height: spaceMd),
+                      FilledButton.icon(
+                        onPressed: () => context.push('/warranty/add'),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add your first warranty'),
+                      ),
                     ],
                   ),
                 ),
