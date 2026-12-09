@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +18,8 @@ class FirebaseAuthRepository implements AuthRepository {
   
   // Local fallback mock state
   UserModel? _mockUser;
+  final StreamController<UserModel?> _localAuthController =
+      StreamController<UserModel?>.broadcast();
   
   FirebaseAuthRepository(this._firebaseAuth, this._isFirebaseAvailable) {
     if (_isFirebaseAvailable && _firebaseAuth == null) {
@@ -37,13 +40,14 @@ class FirebaseAuthRepository implements AuthRepository {
         email: email,
         displayName: name ?? email.split('@').first,
       );
+      _localAuthController.add(_mockUser);
     }
   }
 
   @override
-  Stream<UserModel?> get authStateChanges {
+  Stream<UserModel?> get authStateChanges async* {
     if (_isFirebaseAvailable) {
-      return _firebaseAuth!.authStateChanges().map((user) {
+      yield* _firebaseAuth!.authStateChanges().map((user) {
         if (user == null) return null;
         return UserModel(
           uid: user.uid,
@@ -53,8 +57,8 @@ class FirebaseAuthRepository implements AuthRepository {
         );
       });
     } else {
-      // Local fallback stream
-      return Stream.value(_mockUser);
+      yield _mockUser;
+      yield* _localAuthController.stream;
     }
   }
 
@@ -86,6 +90,7 @@ class FirebaseAuthRepository implements AuthRepository {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('mock_user_email', email);
       await prefs.setString('mock_user_name', displayName);
+      _localAuthController.add(_mockUser);
       return _mockUser;
     }
   }
@@ -116,6 +121,7 @@ class FirebaseAuthRepository implements AuthRepository {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('mock_user_email', email);
       await prefs.setString('mock_user_name', name);
+      _localAuthController.add(_mockUser);
       return _mockUser;
     }
   }
@@ -129,6 +135,7 @@ class FirebaseAuthRepository implements AuthRepository {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('mock_user_email');
       await prefs.remove('mock_user_name');
+      _localAuthController.add(null);
     }
   }
 
