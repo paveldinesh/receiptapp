@@ -1,4 +1,4 @@
-# ReceiptVault — Known Fixes Log
+# Slipo — Known Fixes Log
 
 Running log of bugs identified and resolved. Check here before re-diagnosing any issue.  
 Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
@@ -12,6 +12,10 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 ---
 
 ## Resolved
+
+- [2026-12-10] `test/scan_and_parser_test.dart` — added unit test for `amount_in_words` mismatch flagging `total`.
+- [2026-12-10] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — set 20s Gemini timeout, `"Read by Gemini"` / `"Read on this device"` banner, and `amountInWordsToNumber` check.
+- [2026-12-10] `genKit/src/` — aligned default model to `googleai/gemini-2.5-flash-lite` and extended `receipt.schema.ts` with `bill_type`, `tax_total`, `round_off`, `amount_in_words`, `warranty_months`, and `confidence`.
 
 - [2026-12-10] `cloud_functions_service.dart` & `scan_and_parser_test.dart` — added `looksLikeWarrantyCard` (warranty signal + no bill signal) and `extractWarrantyMonths` with unit tests.
 - [2026-12-10] `receipt_controller.dart` & `pubspec.yaml` — added `PendingDraftStore` for offline drafts and `kParserVersion` in SHA-256 `ReceiptImageCache` (skipping `null` totals).

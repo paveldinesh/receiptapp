@@ -293,6 +293,17 @@ Net Amount 817.00
       expect(CloudFunctionsService.extractWarrantyMonths('Warranty 1 Year'), equals(12));
       expect(CloudFunctionsService.extractWarrantyMonths('24 months warranty'), equals(24));
     });
+
+    test('amount_in_words mismatch flags total', () {
+      const bill = 'Net Amount 817.00\nInvoice No: 54452';
+      final ai = <String, dynamic>{
+        'total_amount': 817.00,
+        'total': 817.00,
+        'amount_in_words': 'Five Hundred Only',
+        'invoiceNumber': '54452',
+      };
+      expect(CloudFunctionsService().validateVerifiedResult(ai, bill), contains('total'));
+    });
   });
 
   group('OcrService.isImageReadable', () {
