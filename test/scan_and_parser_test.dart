@@ -249,6 +249,24 @@ Net Amount 817.00
       );
       expect(payable['totalAmount'], equals(1128.50));
     });
+
+    test('A2: repairs O->0 in numbers and keeps row with missing amount flagged', () {
+      const ocr = '''
+3 SPLENDOUR THALI 1.00 NOS 5OO.00 500.00
+3 SPLENDOUR THALI 1.00 NOS
+''';
+      final log = <String>[];
+      final items = CloudFunctionsService().parseLineItems(ocr, decisionLog: log);
+      expect(items.length, equals(2));
+      expect(items[0]['rate'], equals(500.00));
+      expect(items[0]['amount'], equals(500.00));
+      expect(items[0]['needsCheck'], isFalse);
+
+      expect(items[1]['name'], equals('SPLENDOUR THALI'));
+      expect(items[1]['amount'], equals(0.0));
+      expect(items[1]['needsCheck'], isTrue);
+      expect(log.length, equals(2));
+    });
   });
 
   group('OcrService.isImageReadable', () {

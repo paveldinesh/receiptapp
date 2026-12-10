@@ -14,18 +14,34 @@ class CloudFunctionsService {
     r'^(?:\d{1,2}[.)]?\s+)?([A-Za-z][A-Za-z0-9\s\./\-&]*?)\s+(\d+(?:\.\d+)?)\s*(?:[A-Za-z]{1,6})?\s+(\d+(?:,\d{3})*\.\d{1,2})\s+(\d+(?:,\d{3})*\.\d{1,2})\s*$',
   );
 
+  static final _rowNoAmountPattern = RegExp(
+    r'^(?:\d{1,2}[.)]?\s+)?([A-Za-z][A-Za-z0-9\s\./\-&]*?)\s+(\d+(?:\.\d+)?)\s*(?:[A-Za-z]{1,6})\s*$',
+  );
+
+  String _repairOcrNumbers(String line) {
+    // Repair O->0 and S->5 inside numeric tokens, and remove spaces around decimal dots
+    return line
+        .replaceAllMapped(RegExp(r'(?<=\d)[Oo]'), (_) => '0')
+        .replaceAllMapped(RegExp(r'[Oo](?=\d)'), (_) => '0')
+        .replaceAllMapped(RegExp(r'(?<=\d)[Ss]'), (_) => '5')
+        .replaceAllMapped(RegExp(r'(\d)\s+\.\s*(\d)'), (m) => '${m[1]}.${m[2]}')
+        .replaceAllMapped(RegExp(r'(\d)\.\s+(\d)'), (m) => '${m[1]}.${m[2]}');
+  }
+
   /// Parses itemized rows from OCR text into `{name, quantity, rate, amount}`.
-  List<Map<String, dynamic>> parseLineItems(String ocrText) {
+  List<Map<String, dynamic>> parseLineItems(String ocrText, {List<String>? decisionLog}) {
     final lines = ocrText.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
     final items = <Map<String, dynamic>>[];
     bool lastWasItem = false;
 
-    for (final line in lines) {
-      if (_skipRow.hasMatch(line)) {
+    for (final rawLine in lines) {
+      if (_skipRow.hasMatch(rawLine)) {
+        decisionLog?.add('SKIP(header/footer): $rawLine');
         lastWasItem = false;
         continue;
       }
 
+      final line = _repairOcrNumbers(rawLine);
       final match = _rowPattern.firstMatch(line);
       if (match != null) {
         final name = match.group(1)!.trim();
@@ -38,18 +54,42 @@ class CloudFunctionsService {
             'quantity': qty == qty.roundToDouble() ? qty.toInt() : qty,
             'rate': rate,
             'amount': amount,
+            'needsCheck': false,
           });
+          decisionLog?.add('ACCEPT(row): $rawLine');
           lastWasItem = true;
           continue;
         }
-      } else if (lastWasItem &&
+      }
+
+      final noAmtMatch = _rowNoAmountPattern.firstMatch(line);
+      if (noAmtMatch != null) {
+        final name = noAmtMatch.group(1)!.trim();
+        final qty = double.tryParse(noAmtMatch.group(2)!) ?? 1.0;
+        if (name.isNotEmpty) {
+          items.add({
+            'name': name,
+            'quantity': qty == qty.roundToDouble() ? qty.toInt() : qty,
+            'rate': 0.0,
+            'amount': 0.0,
+            'needsCheck': true,
+          });
+          decisionLog?.add('ACCEPT(check, no amount): $rawLine');
+          lastWasItem = true;
+          continue;
+        }
+      }
+
+      if (lastWasItem &&
           items.isNotEmpty &&
-          !RegExp(r'\d').hasMatch(line) &&
-          RegExp(r'[A-Za-z]').hasMatch(line) &&
-          line.split(RegExp(r'\s+')).length <= 3 &&
-          line == line.toUpperCase()) {
-        // Continuation of previous item's wrapped name (immediately after, <=3 words, uppercase)
-        items.last['name'] = '${items.last['name']} $line';
+          !RegExp(r'\d').hasMatch(rawLine) &&
+          RegExp(r'[A-Za-z]').hasMatch(rawLine) &&
+          rawLine.split(RegExp(r'\s+')).length <= 3 &&
+          rawLine == rawLine.toUpperCase()) {
+        items.last['name'] = '${items.last['name']} $rawLine';
+        decisionLog?.add('JOIN(wrapped): $rawLine');
+      } else {
+        decisionLog?.add('REJECT(no match): $rawLine');
       }
       lastWasItem = false;
     }
