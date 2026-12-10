@@ -22,7 +22,7 @@ class ScanReceiptScreen extends ConsumerStatefulWidget {
   ConsumerState<ScanReceiptScreen> createState() => _ScanReceiptScreenState();
 }
 
-class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
+class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with WidgetsBindingObserver {
   final ImagePicker _picker = ImagePicker();
   
   CameraController? _cameraController;
@@ -41,9 +41,23 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initializeLiveCamera();
     if (widget.startInGallery) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _capturePage(source: ImageSource.gallery));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _cameraController?.dispose();
+      _cameraController = null;
+      if (mounted) setState(() => _isCameraInitialized = false);
+    } else if (state == AppLifecycleState.resumed) {
+      if (_cameraController == null || !_cameraController!.value.isInitialized) {
+        _initializeLiveCamera();
+      }
     }
   }
 
@@ -61,6 +75,9 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
       }
     } finally {
       if (mounted) setState(() => _isPicking = false);
+      if (mounted && (_cameraController == null || !_cameraController!.value.isInitialized)) {
+        _initializeLiveCamera();
+      }
     }
   }
 
@@ -232,6 +249,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
     super.dispose();
   }
