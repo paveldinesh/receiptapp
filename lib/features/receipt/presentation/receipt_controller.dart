@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
 import '../../auth/data/auth_repository.dart';
+import '../../profile/presentation/settings_screen.dart';
 import '../data/receipt_repository.dart';
 import '../domain/receipt_model.dart';
 import '../domain/product_model.dart';
@@ -116,17 +117,17 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
         );
       }
 
-      // Check if Gemini/AI processing will run (Firebase available)
-      if (isFirebaseAvailable) {
+      final useGemini = isFirebaseAvailable && _ref.read(geminiDoubleCheckProvider);
+      if (useGemini) {
         _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.enhancingWithAi;
       } else {
         _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
       }
 
-      final imageBase64 = isFirebaseAvailable ? await compute(_encodeResizedBase64, file.path) : null;
+      final imageBase64 = useGemini ? await compute(_encodeResizedBase64, file.path) : null;
       final parsedData = await CloudFunctionsService().parseReceiptText(
         rawText,
-        isFirebaseAvailable: isFirebaseAvailable,
+        isFirebaseAvailable: useGemini,
         recognizedText: recognizedText,
         imageBase64: imageBase64,
       );
