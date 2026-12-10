@@ -259,6 +259,25 @@ class CloudFunctionsService {
     _resolveTotal(map, ocrText);
     _resolveInvoice(map, ocrText);
     _resolveDate(map, ocrText);
+    _checkTotalsMatch(map);
+  }
+
+  void _checkTotalsMatch(Map<String, dynamic> map) {
+    final total = (map['totalAmount'] as num?)?.toDouble();
+    final items = map['line_items'] as List?;
+    if (total == null || items == null || items.isEmpty) {
+      map['totalsMismatch'] = false;
+      return;
+    }
+    double itemsSum = 0.0;
+    for (final item in items) {
+      if (item is Map) {
+        itemsSum += (item['amount'] as num?)?.toDouble() ?? 0.0;
+      }
+    }
+    final tax = (map['tax'] as num?)?.toDouble() ?? 0.0;
+    final roundOff = (map['roundOff'] as num?)?.toDouble() ?? 0.0;
+    map['totalsMismatch'] = (total - (itemsSum + tax + roundOff)).abs() > 1.00;
   }
 
   /// Rebuilds rows from ML Kit line bounding boxes when OCR splits table cells across lines.
@@ -417,6 +436,7 @@ class CloudFunctionsService {
     };
     _resolveTotal(result, text);
     _resolveDate(result, text);
+    _checkTotalsMatch(result);
     return result;
   }
 }

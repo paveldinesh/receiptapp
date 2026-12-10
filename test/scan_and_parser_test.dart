@@ -143,11 +143,23 @@ Net Amount 817.00
       expect(local['totalSource'], equals('net'));
       expect(local['tax'], equals(38.92));
       expect(local['invoiceNumber'], equals('54452'));
+      expect(local['purchaseDate'], equals('2018-03-03'));
+      expect(local['totalsMismatch'], isFalse);
 
       final aiMap = <String, dynamic>{'source': 'gemini', 'totalAmount': 278.50};
       service.finalizeParsedResult(aiMap, bill);
       expect(aiMap['totalAmount'], equals(817.00));
       expect(aiMap['totalSource'], equals('net'));
+    });
+
+    test('future date is rejected with dateLooksWrong', () async {
+      final service = CloudFunctionsService();
+      final future = await service.parseReceiptText(
+        'SHOP\nDt:01/01/2099\nTotal: 100.00',
+        isFirebaseAvailable: false,
+      );
+      expect(future['purchaseDate'], isNull);
+      expect(future['dateLooksWrong'], isTrue);
     });
   });
 

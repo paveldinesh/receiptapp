@@ -48,6 +48,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   String? _merchantKey;
   bool _totalMissing = false;
   bool _totalComputed = false;
+  bool _totalsMismatch = false;
   bool _dateMissing = false;
   bool _dateLooksWrong = false;
   String? _cloudError;
@@ -132,6 +133,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
       _totalMissing = rawTotal == null || rawTotal <= 0;
       _totalComputed = data['computed'] == true;
+      _totalsMismatch = data['totalsMismatch'] == true;
       _selectedCategory = data['category'] ?? 'Other';
       
       String merchantVal = data['merchant'] ?? '';
@@ -867,7 +869,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                                 hintText: '0.00',
                                 helperText: _totalMissing
                                     ? "Couldn't read the total, please enter it"
-                                    : (_totalComputed ? 'Computed from items, please verify' : null),
+                                    : (_totalsMismatch
+                                        ? "Items and total don't match, please check"
+                                        : (_totalComputed ? 'Computed from items, please verify' : null)),
                                 helperStyle: const TextStyle(color: AppColors.warning),
                               ),
                               validator: (val) {
