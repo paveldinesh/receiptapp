@@ -91,14 +91,23 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> {
         _capturedPages.add(file.path);
         _ocrResults.add(parsedData['ocrText'] ?? 'Page ${_capturedPages.length} OCR');
         final prev = _lastParsedData;
-        _lastParsedData = prev == null ? parsedData : {
-          ...parsedData,
-          'merchant': prev['merchant'],
-          'merchantCandidates': prev['merchantCandidates'],
-          'merchantKey': prev['merchantKey'],
-          'invoiceNumber': prev['invoiceNumber'],
-          'products': [...?(prev['products'] as List?), ...?(parsedData['products'] as List?)],
-        };
+        if (prev == null) {
+          _lastParsedData = parsedData;
+        } else {
+          final prevTotal = (prev['totalAmount'] as num?)?.toDouble();
+          final nextTotal = (parsedData['totalAmount'] as num?)?.toDouble();
+          final mergedTotal = (nextTotal != null && nextTotal > 0) ? nextTotal : prevTotal;
+          _lastParsedData = {
+            ...parsedData,
+            'merchant': prev['merchant'],
+            'merchantCandidates': prev['merchantCandidates'],
+            'merchantKey': prev['merchantKey'],
+            'invoiceNumber': prev['invoiceNumber'],
+            'totalAmount': mergedTotal,
+            'products': [...?(prev['products'] as List?), ...?(parsedData['products'] as List?)],
+            'line_items': [...?(prev['line_items'] as List?), ...?(parsedData['line_items'] as List?)],
+          };
+        }
       });
     } catch (e) {
       if (mounted) {
