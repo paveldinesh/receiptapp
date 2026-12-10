@@ -141,6 +141,7 @@ Net Amount 817.00
       final local = await service.parseReceiptText(bill, isFirebaseAvailable: false);
       expect(local['totalAmount'], equals(817.00));
       expect(local['totalSource'], equals('net'));
+      expect(local['tax'], equals(38.92));
 
       final aiMap = <String, dynamic>{'source': 'gemini', 'totalAmount': 278.50};
       service.finalizeParsedResult(aiMap, bill);

@@ -128,6 +128,35 @@ class CloudFunctionsService {
     map['totalSource'] = 'none';
   }
 
+  double extractTaxFromText(String text) {
+    final money = RegExp(r'(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?)');
+    double sum = 0.0;
+    for (final line in text.split('\n')) {
+      final l = line.toLowerCase();
+      if (RegExp(r'\b(cgst|sgst|igst|vat|gst)\b').hasMatch(l) && !l.contains('gstin')) {
+        final all = money.allMatches(line).toList();
+        if (all.isNotEmpty) {
+          sum += double.tryParse(all.last.group(1)!.replaceAll(',', '')) ?? 0.0;
+        }
+      }
+    }
+    return double.parse(sum.toStringAsFixed(2));
+  }
+
+  double extractRoundOffFromText(String text) {
+    final money = RegExp(r'(-?\d+(?:\.\d{1,2})?)');
+    for (final line in text.split('\n')) {
+      final l = line.toLowerCase();
+      if (RegExp(r'\bround\s*off\b').hasMatch(l)) {
+        final all = money.allMatches(line).toList();
+        if (all.isNotEmpty) {
+          return double.tryParse(all.last.group(1)!) ?? 0.0;
+        }
+      }
+    }
+    return 0.0;
+  }
+
   /// Applies local fallbacks and validation to a parsed result map (AI or local).
   void finalizeParsedResult(Map<String, dynamic> map, String ocrText) {
     var localItems = parseLineItems(ocrText);
@@ -135,6 +164,11 @@ class CloudFunctionsService {
     if (aiItems == null || aiItems.isEmpty) {
       if (localItems.isNotEmpty) map['line_items'] = localItems;
     }
+    final localTax = extractTaxFromText(ocrText);
+    if (localTax > 0) {
+      map['tax'] = localTax;
+    }
+    map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
   }
 
@@ -191,7 +225,12 @@ class CloudFunctionsService {
             }
             if (localItems.isNotEmpty) map['line_items'] = localItems;
           }
-          _resolveTotal(map, ocrText);
+          final localTax = extractTaxFromText(ocrText);
+    if (localTax > 0) {
+      map['tax'] = localTax;
+    }
+    map['roundOff'] = extractRoundOffFromText(ocrText);
+    _resolveTotal(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -206,7 +245,12 @@ class CloudFunctionsService {
             }
             if (localItems.isNotEmpty) map['line_items'] = localItems;
           }
-          _resolveTotal(map, ocrText);
+          final localTax = extractTaxFromText(ocrText);
+    if (localTax > 0) {
+      map['tax'] = localTax;
+    }
+    map['roundOff'] = extractRoundOffFromText(ocrText);
+    _resolveTotal(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -259,6 +303,9 @@ class CloudFunctionsService {
       lineItems = parseLineItems(rebuildRowsFromBoxes(recognizedText));
     }
 
+    final tax = extractTaxFromText(text);
+    final roundOff = extractRoundOffFromText(text);
+
     final result = <String, dynamic>{
       'source': 'local',
       'merchant': '',
@@ -266,7 +313,8 @@ class CloudFunctionsService {
       'purchaseDate': null,
       'currency': currency,
       'subtotal': totalAmount,
-      'tax': 0.0,
+      'tax': tax,
+      'roundOff': roundOff,
       'totalAmount': totalAmount,
       'paymentMethod': lowerText.contains('card') ? 'Credit Card' : 'UPI',
       'invoiceNumber': invMatch?.group(1) ?? '',
