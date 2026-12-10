@@ -37,7 +37,7 @@ export const verifiedReceiptFlow = ai.defineFlow(
       prompt: [
         {
           text:
-            'Copy values exactly as printed. Use null if not printed. Never guess or compute a missing value. Dates are DD/MM/YYYY.\n\nDraft OCR text:\n' +
+            'Copy values exactly as printed; do not calculate; use null when not visible. Dates are DD/MM/YYYY.\n\nDraft OCR text:\n' +
             ocrText,
         },
         {

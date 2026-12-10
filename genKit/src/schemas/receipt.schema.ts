@@ -1,5 +1,16 @@
 import { z } from 'zod';
 
+export const BillTypeSchema = z.enum([
+  'restaurant',
+  'gst_invoice',
+  'fuel',
+  'online_order',
+  'upi_screenshot',
+  'warranty',
+  'handwritten',
+  'other',
+]);
+
 export const ReceiptCategorySchema = z.enum([
   'Electronics',
   'Food',
@@ -46,6 +57,12 @@ export const ParsedReceiptSchema = z.object({
   warrantyMonths: z.number().optional().describe('Warranty period in months if identifiable'),
   products: z.array(ReceiptItemSchema).describe('List of itemized products or services'),
   line_items: z.array(LineItemSchema).default([]).describe('Line items with name, quantity, rate, amount'),
+  bill_type: BillTypeSchema.optional(),
+  tax_total: z.number().nullable().optional(),
+  round_off: z.number().nullable().optional(),
+  amount_in_words: z.string().nullable().optional(),
+  warranty_months: z.number().nullable().optional(),
+  confidence: z.record(z.number().min(0).max(1)).optional(),
   summary: z.string().optional().describe('Short 1-sentence summary of the bill receipt'),
   confidenceScore: z.number().min(0).max(1).describe('Extraction confidence score between 0 and 1'),
 });
