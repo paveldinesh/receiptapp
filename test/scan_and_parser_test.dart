@@ -102,6 +102,16 @@ WATER
       expect(items[0]['name'], equals('PACKAGE DRINKING WATER'));
     });
 
+    test('parseLineItems does not join mixed-case address line after item row', () {
+      const ocr = '''
+PACKAGE DRINKING 1.00 NOS 18.50 18.50
+Nh Byepass
+''';
+      final items = CloudFunctionsService().parseLineItems(ocr);
+      expect(items.length, equals(1));
+      expect(items[0]['name'], equals('PACKAGE DRINKING'));
+    });
+
     test('returns total 778.50 with computed false when TOTAL line is present', () async {
       final result = await CloudFunctionsService().parseReceiptText(
         'DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00\nTOTAL 778.50',

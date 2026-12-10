@@ -17,9 +17,13 @@ class CloudFunctionsService {
   List<Map<String, dynamic>> parseLineItems(String ocrText) {
     final lines = ocrText.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
     final items = <Map<String, dynamic>>[];
+    bool lastWasItem = false;
 
     for (final line in lines) {
-      if (_skipRow.hasMatch(line)) continue;
+      if (_skipRow.hasMatch(line)) {
+        lastWasItem = false;
+        continue;
+      }
 
       final match = _rowPattern.firstMatch(line);
       if (match != null) {
@@ -34,13 +38,19 @@ class CloudFunctionsService {
             'rate': rate,
             'amount': amount,
           });
+          lastWasItem = true;
+          continue;
         }
-      } else if (items.isNotEmpty &&
+      } else if (lastWasItem &&
+          items.isNotEmpty &&
           !RegExp(r'\d').hasMatch(line) &&
-          RegExp(r'[A-Za-z]').hasMatch(line)) {
-        // Continuation of previous item's wrapped name
+          RegExp(r'[A-Za-z]').hasMatch(line) &&
+          line.split(RegExp(r'\s+')).length <= 3 &&
+          line == line.toUpperCase()) {
+        // Continuation of previous item's wrapped name (immediately after, <=3 words, uppercase)
         items.last['name'] = '${items.last['name']} $line';
       }
+      lastWasItem = false;
     }
     return items;
   }
