@@ -276,6 +276,23 @@ Net Amount 817.00
       ReceiptImageCache.put(hash, {'totalAmount': null, 'merchant': 'TEST'});
       expect(ReceiptImageCache.get(hash), isNull);
     });
+
+    test('B1: looksLikeWarrantyCard requires warranty signal and no bill signal', () {
+      expect(
+        CloudFunctionsService.looksLikeWarrantyCard('Warranty 1 Year, Serial No SN123, Model X200'),
+        isTrue,
+      );
+      expect(
+        CloudFunctionsService.looksLikeWarrantyCard('Net Amount 817.00\nwarranty not applicable'),
+        isFalse,
+      );
+      expect(
+        CloudFunctionsService.looksLikeWarrantyCard('SI Description Qty Rate Amnt\nTotal 778.50'),
+        isFalse,
+      );
+      expect(CloudFunctionsService.extractWarrantyMonths('Warranty 1 Year'), equals(12));
+      expect(CloudFunctionsService.extractWarrantyMonths('24 months warranty'), equals(24));
+    });
   });
 
   group('OcrService.isImageReadable', () {

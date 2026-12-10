@@ -5,6 +5,36 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import '../constants/app_constants.dart';
 
 class CloudFunctionsService {
+  static final _warrantySignal = RegExp(
+    r'\b(warranty|guarantee|warrenty|serial\s*no|s/n|imei|model\s*no|valid\s*till|year\s*warranty|months\s*warranty|authorised\s*service\s*centre)\b',
+    caseSensitive: false,
+  );
+
+  static final _billSignal = RegExp(
+    r'\b(qty|rate|total|net\s*amount|grand\s*total|bill\s*no|billno|invoice\s*no|gstin|cgst|sgst|tax)\b',
+    caseSensitive: false,
+  );
+
+  static bool looksLikeWarrantyCard(String? ocrText) {
+    if (ocrText == null || ocrText.isEmpty) return false;
+    return _warrantySignal.hasMatch(ocrText) && !_billSignal.hasMatch(ocrText);
+  }
+
+  static int? extractWarrantyMonths(String? ocrText) {
+    if (ocrText == null || ocrText.isEmpty) return null;
+    final yr = RegExp(r'(\d+)\s*years?', caseSensitive: false).firstMatch(ocrText);
+    if (yr != null) {
+      final n = int.tryParse(yr.group(1)!);
+      if (n != null && n > 0) return n * 12;
+    }
+    final mo = RegExp(r'(\d+)\s*months?', caseSensitive: false).firstMatch(ocrText);
+    if (mo != null) {
+      final n = int.tryParse(mo.group(1)!);
+      if (n != null && n > 0) return n;
+    }
+    return null;
+  }
+
   static final _skipRow = RegExp(
     r'\b(description|qty|rate|amnt|bill|total|tax|gst|thank|tel|mob|date|invoice)\b',
     caseSensitive: false,
