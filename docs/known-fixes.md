@@ -13,6 +13,13 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-10] `cloud_functions_service.dart` & `scan_and_parser_test.dart` — added `looksLikeWarrantyCard` (warranty signal + no bill signal) and `extractWarrantyMonths` with unit tests.
+- [2026-12-10] `receipt_controller.dart` & `pubspec.yaml` — added `PendingDraftStore` for offline drafts and `kParserVersion` in SHA-256 `ReceiptImageCache` (skipping `null` totals).
+- [2026-12-10] `settings_screen.dart` & `receipt_controller.dart` — added opt-in `"Use Gemini to double-check"` toggle (off by default).
+- [2026-12-10] `scan_receipt_screen.dart` — enabled multi-page `DocumentScanner` (`pageLimit: 5`) with per-page merge.
+- [2026-12-10] `cloud_functions_service.dart` — added OCR `O->0`/`S->5` digit repair, flagged missing-amount rows (`needsCheck`), and `decisionLog`.
+- [2026-12-10] `cloud_functions_service.dart` — search rebuilt rows and next-line amounts for `Net Amount`/`Payable`/`Total`.
+
 - [2026-12-10] `cloud_functions_service.dart`, `receipt_preview_screen.dart`, `scan_and_parser_test.dart` — never compute total from items; show `"Scan bottom of bill"` CTA when total is missing and `"Some items may be missing..."` on mismatch.
 
 - [2026-12-10] `test/scan_and_parser_test.dart` — added unit tests for `validateVerifiedResult` (817.00 pass vs 278.50 fail) and `ReceiptImageCache` SHA-256 lookup.
