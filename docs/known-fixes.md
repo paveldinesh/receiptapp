@@ -13,6 +13,11 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-10] `test/scan_and_parser_test.dart` — added widget tests for `PageReviewScreen` (`Retake` vs `Use this page`).
+- [2026-12-10] `page_review_screen.dart` & `scan_receipt_screen.dart` — added full-screen `PageReviewScreen` (`Use this page`, `Retake`, `Add another page`) for both gallery and camera captures.
+- [2026-12-10] `scan_receipt_screen.dart` — re-initialize camera before `takePicture` if uninitialized and show `Retry` `SnackBar` without raw exception.
+- [2026-12-10] `scan_receipt_screen.dart` — added `WidgetsBindingObserver` camera lifecycle handling and re-initialization after gallery pick.
+
 - [2026-12-10] `cloud_functions_service.dart` — included `totalSource`, `dateSource`, `invoiceSource`, and `totalRejectedReason` in `debugRaw`.
 - [2026-12-10] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — added `totalsMismatch` check (`items + tax + roundOff` vs `total`) with inline warning.
 - [2026-12-10] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — parse Indian `DD/MM/YYYY` dates, reject future/`>10yr` old dates, and show `"Date looks wrong, please check"`.
