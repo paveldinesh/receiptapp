@@ -157,6 +157,32 @@ class CloudFunctionsService {
     return 0.0;
   }
 
+  String? extractInvoiceFromText(String text) {
+    final invRegex = RegExp(
+      r'(?:bill\s*no|invoice\s*no|inv(?:\s*no)?|receipt\s*#?)[:\s.\-]*([A-Za-z0-9][A-Za-z0-9\-/]*)',
+      caseSensitive: false,
+    );
+    final match = invRegex.firstMatch(text);
+    return match?.group(1)?.trim();
+  }
+
+  void _resolveInvoice(Map<String, dynamic> map, String ocrText) {
+    final aiInv = (map['invoiceNumber'] as String?)?.trim();
+    if (aiInv != null && aiInv.isNotEmpty && ocrText.contains(aiInv)) {
+      map['invoiceNumber'] = aiInv;
+      map['invoiceSource'] = 'ai';
+      return;
+    }
+    final ocrInv = extractInvoiceFromText(ocrText);
+    if (ocrInv != null && ocrInv.isNotEmpty) {
+      map['invoiceNumber'] = ocrInv;
+      map['invoiceSource'] = 'ocr';
+      return;
+    }
+    map['invoiceNumber'] = '';
+    map['invoiceSource'] = 'none';
+  }
+
   /// Applies local fallbacks and validation to a parsed result map (AI or local).
   void finalizeParsedResult(Map<String, dynamic> map, String ocrText) {
     var localItems = parseLineItems(ocrText);
@@ -170,6 +196,7 @@ class CloudFunctionsService {
     }
     map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
+    _resolveInvoice(map, ocrText);
   }
 
   /// Rebuilds rows from ML Kit line bounding boxes when OCR splits table cells across lines.
@@ -231,6 +258,7 @@ class CloudFunctionsService {
     }
     map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
+    _resolveInvoice(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -251,6 +279,7 @@ class CloudFunctionsService {
     }
     map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
+    _resolveInvoice(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -294,8 +323,7 @@ class CloudFunctionsService {
     final totalAmount = _extractLineAmount(text, RegExp(r'\b(net\s*amount|grand\s*total|payable|total|amt)\b'));
 
     final currency = lowerText.contains('\$') ? '\$' : '₹';
-    final invRegex = RegExp(r'(?:bill\s*no|inv|invoice|receipt\s*#?)[:\s]+([a-zA-Z0-9\-]+)', caseSensitive: false);
-    final invMatch = invRegex.firstMatch(text);
+    final invNumber = extractInvoiceFromText(text) ?? '';
     int? warrantyMonths;
 
     var lineItems = parseLineItems(text);
@@ -317,7 +345,8 @@ class CloudFunctionsService {
       'roundOff': roundOff,
       'totalAmount': totalAmount,
       'paymentMethod': lowerText.contains('card') ? 'Credit Card' : 'UPI',
-      'invoiceNumber': invMatch?.group(1) ?? '',
+      'invoiceNumber': invNumber,
+      'invoiceSource': invNumber.isNotEmpty ? 'ocr' : 'none',
       'warrantyMonths': warrantyMonths,
       'products': [],
       'line_items': lineItems,

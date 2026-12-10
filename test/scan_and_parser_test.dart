@@ -142,6 +142,7 @@ Net Amount 817.00
       expect(local['totalAmount'], equals(817.00));
       expect(local['totalSource'], equals('net'));
       expect(local['tax'], equals(38.92));
+      expect(local['invoiceNumber'], equals('54452'));
 
       final aiMap = <String, dynamic>{'source': 'gemini', 'totalAmount': 278.50};
       service.finalizeParsedResult(aiMap, bill);
