@@ -884,10 +884,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             TextFormField(
                               controller: _taxController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: InputDecoration(
-                                hintText: 'Select date',
-                                helperText: _dateMissing ? 'Date not found, please check' : null,
-                                helperStyle: const TextStyle(color: AppColors.warning),hintText: '0.00')),
+                              decoration: const InputDecoration(hintText: '0.00')),
                           ])),
                     ]),
                   const SizedBox(height: spaceMd),
@@ -908,7 +905,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                                 hintText: 'Select date',
                                 helperText: _dateMissing ? 'Date not found, please check' : null,
                                 helperStyle: const TextStyle(color: AppColors.warning),
-                                suffixIcon: Icon(Icons.calendar_today_outlined, size: 18))),
+                                suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18))),
                           ])),
                       const SizedBox(width: spaceMd),
                       Expanded(
@@ -919,10 +916,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             const SizedBox(height: spaceSm),
                             TextFormField(
                               controller: _invoiceController,
-                              decoration: InputDecoration(
-                                hintText: 'Select date',
-                                helperText: _dateMissing ? 'Date not found, please check' : null,
-                                helperStyle: const TextStyle(color: AppColors.warning),hintText: 'INV-XXXX')),
+                              decoration: const InputDecoration(hintText: 'INV-XXXX')),
                           ])),
                     ]),
                   const SizedBox(height: spaceLg),
