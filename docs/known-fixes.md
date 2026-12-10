@@ -13,6 +13,14 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-10] `cloud_functions_service.dart` — included full raw `ocrText` in `debugRaw` (`TODO-remove-before-merge`).
+- [2026-12-10] `receipt_preview_screen.dart` — show `"Parsed with Gemini AI"` only when `source == 'gemini'`, otherwise `"Parsed on this device"`.
+- [2026-12-10] `scan_receipt_screen.dart` — merge `line_items` across multi-page captures and preserve non-zero `totalAmount`.
+- [2026-12-10] `receipt_controller.dart`, `cloud_functions_service.dart`, `receipt.schema.ts` — send 1024px base64 JPEG with OCR text to Gemini and make `purchaseDate` nullable.
+- [2026-12-10] `cloud_functions_service.dart` & `receipt_controller.dart` — added `rebuildRowsFromBoxes` fallback using ML Kit bounding boxes when OCR splits table cells.
+- [2026-12-10] `cloud_functions_service.dart` & `scan_and_parser_test.dart` — tightened wrapped-name joining to immediate uppercase `<=3`-word lines.
+- [2026-12-10] `cloud_functions_service.dart` & `scan_and_parser_test.dart` — allowed optional leading serial numbers in `_rowPattern` with 4-row unit test.
+
 - [2026-12-09] `test/scan_and_parser_test.dart` — added unit tests for `parseLineItems` (4-row table, header skip, wrapped name) and `TOTAL 778.50` with `computed: false`.
 - [2026-12-09] `receipt_preview_screen.dart` — clear date field and show `"Date not found, please check"` when `purchaseDate` is missing.
 - [2026-12-09] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — resolve total from OCR keywords or `line_items` sum with `computed` flag instead of `0.00`.
