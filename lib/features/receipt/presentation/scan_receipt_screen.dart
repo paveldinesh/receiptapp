@@ -156,15 +156,44 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
   }
 
   Future<void> _captureLiveViewfinderPage() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized || _isPicking || _isProcessing) return;
+    if (_isPicking || _isProcessing) return;
+
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+      await _initializeLiveCamera();
+    }
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Camera is not ready. Please try again.'),
+            backgroundColor: AppColors.error,
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: _captureLiveViewfinderPage,
+            ),
+          ),
+        );
+      }
+      return;
+    }
 
     try {
       final XFile capturedFile = await _cameraController!.takePicture();
       await _handleImageFile(File(capturedFile.path));
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to capture receipt: $e'), backgroundColor: AppColors.error));
+          SnackBar(
+            content: const Text('Could not capture photo. Please try again.'),
+            backgroundColor: AppColors.error,
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: _captureLiveViewfinderPage,
+            ),
+          ),
+        );
       }
     }
   }
