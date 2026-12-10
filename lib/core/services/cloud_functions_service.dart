@@ -306,6 +306,50 @@ class CloudFunctionsService {
     }).join('\n');
   }
 
+  /// Deterministic validation of an AI-verified receipt result against OCR text.
+  /// Returns a list of failing field names (empty list means all checks passed).
+  List<String> validateVerifiedResult(
+    Map<String, dynamic> ai,
+    String ocrText, {
+    DateTime? now,
+  }) {
+    final failures = <String>[];
+
+    final total = (ai['total'] ?? ai['totalAmount'] as num?)?.toDouble();
+    final items = (ai['lineItems'] ?? ai['line_items']) as List?;
+    final tax = (ai['tax'] as num?)?.toDouble() ?? 0.0;
+    final roundOff = (ai['roundOff'] as num?)?.toDouble() ?? 0.0;
+
+    if (total == null || !_numberAppearsInText(total, ocrText)) {
+      failures.add('total');
+    } else if (items != null && items.isNotEmpty) {
+      double itemsSum = 0.0;
+      for (final item in items) {
+        if (item is Map) {
+          itemsSum += (item['amount'] as num?)?.toDouble() ?? 0.0;
+        }
+      }
+      if ((total - (itemsSum + tax + roundOff)).abs() > 1.00) {
+        failures.add('total');
+      }
+    }
+
+    final dateStr = (ai['date'] ?? ai['purchaseDate']) as String?;
+    if (dateStr != null && dateStr.isNotEmpty) {
+      final parsed = DateTime.tryParse(dateStr);
+      if (parsed == null || !_isDatePlausible(parsed, now: now)) {
+        failures.add('date');
+      }
+    }
+
+    final inv = (ai['invoiceNumber'] as String?)?.trim();
+    if (inv != null && inv.isNotEmpty && !ocrText.contains(inv)) {
+      failures.add('invoiceNumber');
+    }
+
+    return failures;
+  }
+
   Future<Map<String, dynamic>> parseReceiptText(
     String ocrText, {
     bool isFirebaseAvailable = false,
@@ -320,7 +364,8 @@ class CloudFunctionsService {
             .call({
               'text': ocrText,
               if (imageBase64 != null) 'imageBase64': imageBase64,
-            });
+            })
+            .timeout(const Duration(seconds: 10));
         
         final dynamic rawData = result.data;
         if (rawData is Map) {

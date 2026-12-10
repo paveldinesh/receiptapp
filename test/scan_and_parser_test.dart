@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:receiptvault_flutter/core/services/cloud_functions_service.dart';
 import 'package:receiptvault_flutter/core/services/ocr_service.dart';
+import 'package:receiptvault_flutter/features/receipt/presentation/receipt_controller.dart';
 
 class _PickerGuard {
   bool isPicking = false;
@@ -160,6 +161,55 @@ Net Amount 817.00
       );
       expect(future['purchaseDate'], isNull);
       expect(future['dateLooksWrong'], isTrue);
+    });
+
+    test('validateVerifiedResult passes for 817.00 bill and fails for 278.50', () {
+      const bill = '''
+DHE PUTTU
+BillNo:54452 OrderNos:107996
+Dt:03/03/2018 09:54 PM
+1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00
+2 PACKAGE DRINKING 1.00 NOS 18.50 18.50
+WATER
+3 SPLENDOUR THALI 1.00 NOS 500.00 500.00
+4 SQUID ULARTHIYATHU 1.00 NOS 200.00 200.00
+Total: 778.50
+CGST @ 2.50 % 19.46
+SGST @ 2.50 % 19.46
+RoundOff -0.42
+Net Amount 817.00
+''';
+      final validAi = <String, dynamic>{
+        'total': 817.00,
+        'tax': 38.92,
+        'roundOff': -0.42,
+        'date': '2018-03-03',
+        'invoiceNumber': '54452',
+        'lineItems': [
+          {'name': 'DHE SPECIAL SHARBATH', 'quantity': 1, 'rate': 60.0, 'amount': 60.0},
+          {'name': 'PACKAGE DRINKING WATER', 'quantity': 1, 'rate': 18.5, 'amount': 18.5},
+          {'name': 'SPLENDOUR THALI', 'quantity': 1, 'rate': 500.0, 'amount': 500.0},
+          {'name': 'SQUID ULARTHIYATHU', 'quantity': 1, 'rate': 200.0, 'amount': 200.0},
+        ],
+      };
+      final service = CloudFunctionsService();
+      expect(service.validateVerifiedResult(validAi, bill, now: DateTime(2026, 1, 1)), isEmpty);
+
+      final badTotalAi = {...validAi, 'total': 278.50};
+      expect(service.validateVerifiedResult(badTotalAi, bill, now: DateTime(2026, 1, 1)), contains('total'));
+    });
+
+    test('ReceiptImageCache returns cached result for same SHA-256 hash', () {
+      ReceiptImageCache.clear();
+      final bytes = [1, 2, 3, 4, 5, 6];
+      final hash = ReceiptImageCache.hashBytes(bytes);
+      expect(ReceiptImageCache.get(hash), isNull);
+
+      ReceiptImageCache.put(hash, {'totalAmount': 817.00, 'merchant': 'DHE PUTTU'});
+      final hit = ReceiptImageCache.get(hash);
+      expect(hit, isNotNull);
+      expect(hit!['totalAmount'], equals(817.00));
+      expect(hit['merchant'], equals('DHE PUTTU'));
     });
   });
 

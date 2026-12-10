@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:camera/camera.dart'; 
+import 'package:camera/camera.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
+import 'package:image/image.dart' as img; 
 import 'receipt_controller.dart';
 import 'page_review_screen.dart';
 import '../../auth/data/auth_repository.dart';
@@ -167,8 +169,48 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
     }
   }
 
+  Future<File> _resizeTo1600(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null || decoded.width <= 1600) return file;
+      final resized = img.copyResize(decoded, width: 1600);
+      final outPath = '${file.path}_1600.jpg';
+      final outFile = File(outPath)..writeAsBytesSync(img.encodeJpg(resized, quality: 88));
+      return outFile;
+    } catch (_) {
+      return file;
+    }
+  }
+
+  Future<bool> _tryDocumentScanner() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final scanner = DocumentScanner(
+        options: DocumentScannerOptions(
+          documentFormat: DocumentFormat.jpeg,
+          mode: ScannerMode.filter,
+          pageLimit: 1,
+          isGalleryImport: false,
+        ),
+      );
+      final result = await scanner.scanDocument();
+      await scanner.close();
+      if (result.images.isNotEmpty) {
+        final resized = await _resizeTo1600(File(result.images.first));
+        await _reviewAndProcess(resized);
+        return true;
+      }
+    } catch (e) {
+      debugPrint('DocumentScanner unavailable, falling back to camera: $e');
+    }
+    return false;
+  }
+
   Future<void> _captureLiveViewfinderPage() async {
     if (_isPicking || _isProcessing) return;
+
+    if (await _tryDocumentScanner()) return;
 
     if (_cameraController == null || !_cameraController!.value.isInitialized) {
       await _initializeLiveCamera();

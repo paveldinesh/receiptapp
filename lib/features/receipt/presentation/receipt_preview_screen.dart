@@ -839,7 +839,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             child: Text(
                               _parseSource == 'gemini'
                                   ? 'Parsed with Gemini AI — please verify values.'
-                                  : 'Parsed on this device — please verify values.',
+                                  : 'Offline: please check values',
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold))),
                         ])),
                     const SizedBox(height: spaceMd),

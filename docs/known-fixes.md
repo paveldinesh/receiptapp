@@ -13,6 +13,13 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-10] `test/scan_and_parser_test.dart` — added unit tests for `validateVerifiedResult` (817.00 pass vs 278.50 fail) and `ReceiptImageCache` SHA-256 lookup.
+- [2026-12-10] `receipt_preview_screen.dart` — show `"Offline: please check values"` when parsed locally without Gemini.
+- [2026-12-10] `receipt_controller.dart` — added SHA-256 `ReceiptImageCache` so rescans of the same image return instantly.
+- [2026-12-10] `cloud_functions_service.dart` — added deterministic `validateVerifiedResult` and 10s timeout on Cloud Function calls.
+- [2026-12-10] `genKit/src/flows/verifiedReceipt.flow.ts` — added `verifiedReceiptFlow` using `googleai/gemini-2.5-flash-lite` with strict JSON schema.
+- [2026-12-10] `scan_receipt_screen.dart` & `pubspec.yaml` — added `google_mlkit_document_scanner` as primary Android capture with 1600px JPEG resize and camera fallback.
+
 - [2026-12-10] `receipt_preview_screen.dart` & `scan_and_parser_test.dart` — added `"Item removed"` SnackBar with `UNDO` action, 40dp delete button with 8dp spacing, and restore-order test.
 
 - [2026-12-10] `test/scan_and_parser_test.dart` — added widget tests for `PageReviewScreen` (`Retake` vs `Use this page`).

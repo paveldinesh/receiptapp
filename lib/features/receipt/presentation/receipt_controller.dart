@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
@@ -13,6 +14,23 @@ import '../../../core/services/cloud_functions_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/merchant_extractor.dart';
 import '../../../core/constants/app_constants.dart';
+
+class ReceiptImageCache {
+  static final Map<String, Map<String, dynamic>> _memory = {};
+
+  static String hashBytes(List<int> bytes) => sha256.convert(bytes).toString();
+
+  static Map<String, dynamic>? get(String hash) {
+    final hit = _memory[hash];
+    return hit == null ? null : Map<String, dynamic>.from(hit);
+  }
+
+  static void put(String hash, Map<String, dynamic> data) {
+    _memory[hash] = Map<String, dynamic>.from(data);
+  }
+
+  static void clear() => _memory.clear();
+}
 
 String? _encodeResizedBase64(String path) {
   try {
@@ -69,6 +87,17 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
     state = const AsyncValue.loading();
 
     try {
+      final fileBytes = await file.readAsBytes();
+      final imageHash = ReceiptImageCache.hashBytes(fileBytes);
+      final cached = ReceiptImageCache.get(imageHash);
+      if (cached != null) {
+        if (myScanId == _scanCounter) {
+          state = const AsyncValue.data(null);
+          _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.idle;
+        }
+        return cached;
+      }
+
       _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.readingText;
       final recognizedText = await OcrService.recognizeReceiptText(file).timeout(
         _mlKitTimeout,
@@ -116,6 +145,7 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
       }
 
       parsedData['ocrText'] = rawText;
+      ReceiptImageCache.put(imageHash, parsedData);
 
       if (myScanId == _scanCounter) {
         state = const AsyncValue.data(null);
