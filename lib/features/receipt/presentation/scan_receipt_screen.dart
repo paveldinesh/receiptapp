@@ -190,15 +190,17 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
         options: DocumentScannerOptions(
           documentFormat: DocumentFormat.jpeg,
           mode: ScannerMode.filter,
-          pageLimit: 1,
+          pageLimit: 5,
           isGalleryImport: false,
         ),
       );
       final result = await scanner.scanDocument();
       await scanner.close();
       if (result.images.isNotEmpty) {
-        final resized = await _resizeTo1600(File(result.images.first));
-        await _reviewAndProcess(resized);
+        for (final path in result.images) {
+          final resized = await _resizeTo1600(File(path));
+          await _handleImageFile(resized);
+        }
         return true;
       }
     } catch (e) {
