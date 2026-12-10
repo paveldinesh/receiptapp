@@ -58,14 +58,23 @@ class CloudFunctionsService {
 
   double? _extractLineAmount(String text, RegExp keyword) {
     final money = RegExp(r'(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)');
-    for (final line in text.split('\n').reversed) {
-      final l = line.toLowerCase();
+    final lines = text.split('\n');
+    for (int i = lines.length - 1; i >= 0; i--) {
+      final l = lines[i].toLowerCase();
       if (l.contains('subtotal') || l.contains('sub total')) continue;
       if (keyword.hasMatch(l)) {
-        final all = money.allMatches(line).toList();
+        final all = money.allMatches(lines[i]).toList();
         if (all.isNotEmpty) {
           final val = double.tryParse(all.last.group(1)!.replaceAll(',', ''));
           if (val != null && val > 0) return val;
+        }
+        // Label had no amount on its line — check the next line
+        if (i + 1 < lines.length) {
+          final nextAll = money.allMatches(lines[i + 1]).toList();
+          if (nextAll.isNotEmpty) {
+            final val = double.tryParse(nextAll.first.group(1)!.replaceAll(',', ''));
+            if (val != null && val > 0) return val;
+          }
         }
       }
     }
@@ -78,8 +87,14 @@ class CloudFunctionsService {
     return text.contains(fixed2) || text.contains(noTrail);
   }
 
-  void _resolveTotal(Map<String, dynamic> map, String ocrText) {
-    final netTotal = _extractLineAmount(ocrText, RegExp(r'\b(net\s*amount|grand\s*total|payable)\b'));
+  void _resolveTotal(Map<String, dynamic> map, String ocrText, {String? rebuiltText}) {
+    final netKeyword = RegExp(
+      r'\b(net\s*amount|net\s*payable|grand\s*total|amount\s*payable|payable|to\s*pay|bill\s*amount)\b',
+    );
+    final totalKeyword = RegExp(r'\b(total|amt)\b');
+
+    final netTotal = _extractLineAmount(ocrText, netKeyword) ??
+        (rebuiltText != null ? _extractLineAmount(rebuiltText, netKeyword) : null);
     if (netTotal != null) {
       map['totalAmount'] = netTotal;
       map['computed'] = false;
@@ -87,7 +102,8 @@ class CloudFunctionsService {
       return;
     }
 
-    final printedTotal = _extractLineAmount(ocrText, RegExp(r'\b(total|amt)\b'));
+    final printedTotal = _extractLineAmount(ocrText, totalKeyword) ??
+        (rebuiltText != null ? _extractLineAmount(rebuiltText, totalKeyword) : null);
     if (printedTotal != null) {
       map['totalAmount'] = printedTotal;
       map['computed'] = false;

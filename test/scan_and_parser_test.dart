@@ -231,6 +231,24 @@ Net Amount 817.00
       expect(result['totalAmount'], equals(817.00));
       expect(result['totalsMismatch'], isTrue);
     });
+
+    test('A1: Net Amount on next line, Sub Total + Net Amount, and Amount Payable with comma', () async {
+      final service = CloudFunctionsService();
+      final nextLine = await service.parseReceiptText('Net Amount\n817.00', isFirebaseAvailable: false);
+      expect(nextLine['totalAmount'], equals(817.00));
+
+      final subAndNet = await service.parseReceiptText(
+        'Sub Total 778.50\nNet Amount 817.00',
+        isFirebaseAvailable: false,
+      );
+      expect(subAndNet['totalAmount'], equals(817.00));
+
+      final payable = await service.parseReceiptText(
+        'Amount Payable 1,128.50',
+        isFirebaseAvailable: false,
+      );
+      expect(payable['totalAmount'], equals(1128.50));
+    });
   });
 
   group('OcrService.isImageReadable', () {
