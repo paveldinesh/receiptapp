@@ -376,6 +376,50 @@ class CloudFunctionsService {
     }).join('\n');
   }
 
+  static double? amountInWordsToNumber(String? words) {
+    if (words == null || words.trim().isEmpty) return null;
+    const ones = <String, int>{
+      'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+      'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11,
+      'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15,
+      'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
+    };
+    const tens = <String, int>{
+      'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
+      'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90,
+    };
+    const scales = <String, int>{
+      'hundred': 100, 'thousand': 1000, 'lakh': 100000, 'crore': 10000000,
+    };
+    final tokens = words
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty && t != 'and' && t != 'rupees' && t != 'only');
+
+    int total = 0;
+    int current = 0;
+    bool matched = false;
+    for (final t in tokens) {
+      if (ones.containsKey(t)) {
+        current += ones[t]!;
+        matched = true;
+      } else if (tens.containsKey(t)) {
+        current += tens[t]!;
+        matched = true;
+      } else if (t == 'hundred') {
+        current = (current == 0 ? 1 : current) * 100;
+        matched = true;
+      } else if (scales.containsKey(t)) {
+        current = (current == 0 ? 1 : current) * scales[t]!;
+        total += current;
+        current = 0;
+        matched = true;
+      }
+    }
+    return matched ? (total + current).toDouble() : null;
+  }
+
   /// Deterministic validation of an AI-verified receipt result against OCR text.
   /// Returns a list of failing field names (empty list means all checks passed).
   List<String> validateVerifiedResult(
@@ -417,6 +461,11 @@ class CloudFunctionsService {
       failures.add('invoiceNumber');
     }
 
+    final wordsTotal = amountInWordsToNumber((ai['amount_in_words'] ?? ai['amountInWords']) as String?);
+    if (wordsTotal != null && total != null && (wordsTotal - total).abs() > 1.00) {
+      if (!failures.contains('total')) failures.add('total');
+    }
+
     return failures;
   }
 
@@ -435,7 +484,7 @@ class CloudFunctionsService {
               'text': ocrText,
               if (imageBase64 != null) 'imageBase64': imageBase64,
             })
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 20));
         
         final dynamic rawData = result.data;
         if (rawData is Map) {
