@@ -10,7 +10,7 @@ class CloudFunctionsService {
   );
 
   static final _rowPattern = RegExp(
-    r'^([A-Za-z][A-Za-z0-9\s\./\-&]*?)\s+(\d+(?:\.\d+)?)\s*(?:[A-Za-z]{1,6})?\s+(\d+(?:,\d{3})*\.\d{1,2})\s+(\d+(?:,\d{3})*\.\d{1,2})\s*$',
+    r'^(?:\d{1,2}[.)]?\s+)?([A-Za-z][A-Za-z0-9\s\./\-&]*?)\s+(\d+(?:\.\d+)?)\s*(?:[A-Za-z]{1,6})?\s+(\d+(?:,\d{3})*\.\d{1,2})\s+(\d+(?:,\d{3})*\.\d{1,2})\s*$',
   );
 
   /// Parses itemized rows from OCR text into `{name, quantity, rate, amount}`.

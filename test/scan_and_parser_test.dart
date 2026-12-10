@@ -68,6 +68,29 @@ TOTAL 778.50
       expect(items[3]['name'], equals('SOUJI ULARTHIYATHU'));
     });
 
+    test('parseLineItems strips optional leading serial numbers', () {
+      const ocr = '''
+1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00
+2 PACKAGE DRINKING 1.00 NOS 18.50 18.50
+3 SPLENDOUR THALI 1.00 NOS 500.00 500.00
+4 SOUJI ULARTHIYATHU 1.00 NOS 200.00 200.00
+''';
+      final items = CloudFunctionsService().parseLineItems(ocr);
+      expect(items.length, equals(4));
+      expect(
+        items.map((e) => e['name']).toList(),
+        equals([
+          'DHE SPECIAL SHARBATH',
+          'PACKAGE DRINKING',
+          'SPLENDOUR THALI',
+          'SOUJI ULARTHIYATHU',
+        ]),
+      );
+      expect(items.map((e) => e['quantity']).toList(), equals([1, 1, 1, 1]));
+      expect(items.map((e) => e['rate']).toList(), equals([60.00, 18.50, 500.00, 200.00]));
+      expect(items.map((e) => e['amount']).toList(), equals([60.00, 18.50, 500.00, 200.00]));
+    });
+
     test('parseLineItems skips header line and joins wrapped continuation name', () {
       const ocr = '''
 SI Description Qty Rate Amnt
