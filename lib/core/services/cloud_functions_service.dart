@@ -190,7 +190,7 @@ class CloudFunctionsService {
       local['cloudError'] = cloudError;
     }
     if (kScanDebugOverlay) {
-      local['debugRaw'] = {...local, 'ocrTextLength': ocrText.length}.toString();
+      local['debugRaw'] = {...local, 'ocrTextLength': ocrText.length, 'ocrText': ocrText}.toString();
     }
     return local;
   }
