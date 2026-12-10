@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../profile/presentation/settings_screen.dart';
 import '../data/receipt_repository.dart';
@@ -16,10 +17,12 @@ import '../../../core/services/storage_service.dart';
 import '../../../core/services/merchant_extractor.dart';
 import '../../../core/constants/app_constants.dart';
 
+const String kParserVersion = 'v2';
+
 class ReceiptImageCache {
   static final Map<String, Map<String, dynamic>> _memory = {};
 
-  static String hashBytes(List<int> bytes) => sha256.convert(bytes).toString();
+  static String hashBytes(List<int> bytes) => '${sha256.convert(bytes)}_$kParserVersion';
 
   static Map<String, dynamic>? get(String hash) {
     final hit = _memory[hash];
@@ -27,10 +30,39 @@ class ReceiptImageCache {
   }
 
   static void put(String hash, Map<String, dynamic> data) {
+    if (data['totalAmount'] == null) return;
     _memory[hash] = Map<String, dynamic>.from(data);
   }
 
   static void clear() => _memory.clear();
+}
+
+class PendingDraftStore {
+  static const _key = 'pending_verification_drafts';
+
+  static Future<List<Map<String, dynamic>>> loadAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key);
+    if (raw == null || raw.isEmpty) return [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  static Future<void> saveDraft(Map<String, dynamic> draft) async {
+    final all = await loadAll();
+    all.add({...draft, 'status': 'pending'});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, jsonEncode(all));
+  }
+
+  static Future<void> removeAt(int index) async {
+    final all = await loadAll();
+    if (index >= 0 && index < all.length) {
+      all.removeAt(index);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, jsonEncode(all));
+    }
+  }
 }
 
 String? _encodeResizedBase64(String path) {

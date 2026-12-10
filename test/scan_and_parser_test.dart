@@ -267,6 +267,15 @@ Net Amount 817.00
       expect(items[1]['needsCheck'], isTrue);
       expect(log.length, equals(2));
     });
+
+    test('A6: ReceiptImageCache skips null total and includes kParserVersion in key', () {
+      ReceiptImageCache.clear();
+      final hash = ReceiptImageCache.hashBytes([9, 8, 7]);
+      expect(hash.endsWith('_$kParserVersion'), isTrue);
+
+      ReceiptImageCache.put(hash, {'totalAmount': null, 'merchant': 'TEST'});
+      expect(ReceiptImageCache.get(hash), isNull);
+    });
   });
 
   group('OcrService.isImageReadable', () {
