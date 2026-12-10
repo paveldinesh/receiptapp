@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:camera/camera.dart'; 
 import 'receipt_controller.dart';
+import 'page_review_screen.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/ocr_service.dart';
@@ -61,13 +62,24 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
     }
   }
 
+  Future<void> _reviewAndProcess(File file) async {
+    if (!mounted) return;
+    final action = await Navigator.of(context).push<PageReviewAction>(
+      MaterialPageRoute(builder: (_) => PageReviewScreen(imagePath: file.path)),
+    );
+    if (!mounted || action == null || action == PageReviewAction.retake) {
+      return;
+    }
+    await _handleImageFile(file);
+  }
+
   Future<void> _capturePage({required ImageSource source}) async {
     if (_isPicking || _isProcessing) return;
     setState(() => _isPicking = true);
     try {
       final pickedFile = await _picker.pickImage(source: source);
       if (pickedFile == null) return;
-      await _handleImageFile(File(pickedFile.path));
+      await _reviewAndProcess(File(pickedFile.path));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -180,7 +192,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
 
     try {
       final XFile capturedFile = await _cameraController!.takePicture();
-      await _handleImageFile(File(capturedFile.path));
+      await _reviewAndProcess(File(capturedFile.path));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
