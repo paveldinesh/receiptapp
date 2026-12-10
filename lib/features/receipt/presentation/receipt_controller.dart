@@ -82,6 +82,7 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
       final parsedData = await CloudFunctionsService().parseReceiptText(
         rawText,
         isFirebaseAvailable: isFirebaseAvailable,
+        recognizedText: recognizedText,
       );
 
       final guess = MerchantExtractor.extract(recognizedText);

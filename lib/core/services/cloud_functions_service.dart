@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import '../constants/app_constants.dart';
 
 class CloudFunctionsService {
@@ -104,7 +105,37 @@ class CloudFunctionsService {
     map['computed'] = false;
   }
 
-  Future<Map<String, dynamic>> parseReceiptText(String ocrText, {bool isFirebaseAvailable = false}) async {
+  /// Rebuilds rows from ML Kit line bounding boxes when OCR splits table cells across lines.
+  String rebuildRowsFromBoxes(RecognizedText recognizedText) {
+    final lines = [for (final b in recognizedText.blocks) ...b.lines];
+    if (lines.isEmpty) return '';
+
+    lines.sort((a, b) => a.boundingBox.center.dy.compareTo(b.boundingBox.center.dy));
+    final rows = <List<TextLine>>[];
+    for (final line in lines) {
+      final cy = line.boundingBox.center.dy;
+      final halfH = (line.boundingBox.height > 0 ? line.boundingBox.height : 12.0) * 0.5;
+      if (rows.isNotEmpty) {
+        final prevCy = rows.last.first.boundingBox.center.dy;
+        if ((cy - prevCy).abs() <= halfH) {
+          rows.last.add(line);
+          continue;
+        }
+      }
+      rows.add([line]);
+    }
+
+    return rows.map((row) {
+      row.sort((a, b) => a.boundingBox.left.compareTo(b.boundingBox.left));
+      return row.map((l) => l.text.trim()).where((t) => t.isNotEmpty).join(' ');
+    }).join('\n');
+  }
+
+  Future<Map<String, dynamic>> parseReceiptText(
+    String ocrText, {
+    bool isFirebaseAvailable = false,
+    RecognizedText? recognizedText,
+  }) async {
     String? cloudError;
     if (isFirebaseAvailable) {
       try {
@@ -117,7 +148,10 @@ class CloudFunctionsService {
           final map = {...Map<String, dynamic>.from(rawData), 'source': 'gemini'};
           final aiItems = map['line_items'] as List?;
           if (aiItems == null || aiItems.isEmpty) {
-            final localItems = parseLineItems(ocrText);
+            var localItems = parseLineItems(ocrText);
+            if (localItems.isEmpty && recognizedText != null) {
+              localItems = parseLineItems(rebuildRowsFromBoxes(recognizedText));
+            }
             if (localItems.isNotEmpty) map['line_items'] = localItems;
           }
           _resolveTotal(map, ocrText);
@@ -129,7 +163,10 @@ class CloudFunctionsService {
           final map = {...Map<String, dynamic>.from(json.decode(rawData)), 'source': 'gemini'};
           final aiItems = map['line_items'] as List?;
           if (aiItems == null || aiItems.isEmpty) {
-            final localItems = parseLineItems(ocrText);
+            var localItems = parseLineItems(ocrText);
+            if (localItems.isEmpty && recognizedText != null) {
+              localItems = parseLineItems(rebuildRowsFromBoxes(recognizedText));
+            }
             if (localItems.isNotEmpty) map['line_items'] = localItems;
           }
           _resolveTotal(map, ocrText);
@@ -144,7 +181,7 @@ class CloudFunctionsService {
       }
     }
     
-    final local = _parseOcrTextLocally(ocrText);
+    final local = _parseOcrTextLocally(ocrText, recognizedText: recognizedText);
     if (cloudError != null) {
       local['cloudError'] = cloudError;
     }
@@ -154,7 +191,7 @@ class CloudFunctionsService {
     return local;
   }
 
-  Map<String, dynamic> _parseOcrTextLocally(String text) {
+  Map<String, dynamic> _parseOcrTextLocally(String text, {RecognizedText? recognizedText}) {
     final lowerText = text.toLowerCase();
     
     // Guess Category
@@ -180,7 +217,10 @@ class CloudFunctionsService {
     final invMatch = invRegex.firstMatch(text);
     int? warrantyMonths;
 
-    final lineItems = parseLineItems(text);
+    var lineItems = parseLineItems(text);
+    if (lineItems.isEmpty && recognizedText != null) {
+      lineItems = parseLineItems(rebuildRowsFromBoxes(recognizedText));
+    }
 
     final result = <String, dynamic>{
       'source': 'local',
