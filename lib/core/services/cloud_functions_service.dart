@@ -51,9 +51,9 @@ class CloudFunctionsService {
   String _repairOcrNumbers(String line) {
     // Repair O->0 and S->5 inside numeric tokens, and remove spaces around decimal dots
     return line
-        .replaceAllMapped(RegExp(r'(?<=\d)[Oo]'), (_) => '0')
-        .replaceAllMapped(RegExp(r'[Oo](?=\d)'), (_) => '0')
-        .replaceAllMapped(RegExp(r'(?<=\d)[Ss]'), (_) => '5')
+        .replaceAllMapped(RegExp(r'(?<=\d)[Oo]+'), (m) => '0' * m[0]!.length)
+        .replaceAllMapped(RegExp(r'[Oo]+(?=\d)'), (m) => '0' * m[0]!.length)
+        .replaceAllMapped(RegExp(r'(?<=\d)[Ss]+'), (m) => '5' * m[0]!.length)
         .replaceAllMapped(RegExp(r'(\d)\s+\.\s*(\d)'), (m) => '${m[1]}.${m[2]}')
         .replaceAllMapped(RegExp(r'(\d)\.\s+(\d)'), (m) => '${m[1]}.${m[2]}');
   }
