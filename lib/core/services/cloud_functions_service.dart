@@ -56,12 +56,12 @@ class CloudFunctionsService {
     return items;
   }
 
-  double? _extractTotalFromText(String text) {
+  double? _extractLineAmount(String text, RegExp keyword) {
     final money = RegExp(r'(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)');
     for (final line in text.split('\n').reversed) {
       final l = line.toLowerCase();
       if (l.contains('subtotal') || l.contains('sub total')) continue;
-      if (RegExp(r'\b(grand\s*total|total|net|payable|amt)\b').hasMatch(l)) {
+      if (keyword.hasMatch(l)) {
         final all = money.allMatches(line).toList();
         if (all.isNotEmpty) {
           final val = double.tryParse(all.last.group(1)!.replaceAll(',', ''));
@@ -72,18 +72,39 @@ class CloudFunctionsService {
     return null;
   }
 
+  bool _numberAppearsInText(double value, String text) {
+    final fixed2 = value.toStringAsFixed(2);
+    final noTrail = value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+    return text.contains(fixed2) || text.contains(noTrail);
+  }
+
   void _resolveTotal(Map<String, dynamic> map, String ocrText) {
-    final rawTotal = (map['totalAmount'] as num?)?.toDouble();
-    if (rawTotal != null && rawTotal > 0) {
+    final netTotal = _extractLineAmount(ocrText, RegExp(r'\b(net\s*amount|grand\s*total|payable)\b'));
+    if (netTotal != null) {
+      map['totalAmount'] = netTotal;
       map['computed'] = false;
+      map['totalSource'] = 'net';
       return;
     }
 
-    final textTotal = _extractTotalFromText(ocrText);
-    if (textTotal != null && textTotal > 0) {
-      map['totalAmount'] = textTotal;
+    final printedTotal = _extractLineAmount(ocrText, RegExp(r'\b(total|amt)\b'));
+    if (printedTotal != null) {
+      map['totalAmount'] = printedTotal;
       map['computed'] = false;
+      map['totalSource'] = 'total';
       return;
+    }
+
+    final aiTotal = (map['totalAmount'] as num?)?.toDouble();
+    if (aiTotal != null && aiTotal > 0) {
+      if (_numberAppearsInText(aiTotal, ocrText)) {
+        map['totalAmount'] = aiTotal;
+        map['computed'] = false;
+        map['totalSource'] = 'ai';
+        return;
+      } else {
+        map['totalRejectedReason'] = 'AI total $aiTotal not found in OCR text';
+      }
     }
 
     final items = map['line_items'] as List?;
@@ -97,12 +118,24 @@ class CloudFunctionsService {
       if (sum > 0) {
         map['totalAmount'] = sum;
         map['computed'] = true;
+        map['totalSource'] = 'items';
         return;
       }
     }
 
     map['totalAmount'] = null;
     map['computed'] = false;
+    map['totalSource'] = 'none';
+  }
+
+  /// Applies local fallbacks and validation to a parsed result map (AI or local).
+  void finalizeParsedResult(Map<String, dynamic> map, String ocrText) {
+    var localItems = parseLineItems(ocrText);
+    final aiItems = map['line_items'] as List?;
+    if (aiItems == null || aiItems.isEmpty) {
+      if (localItems.isNotEmpty) map['line_items'] = localItems;
+    }
+    _resolveTotal(map, ocrText);
   }
 
   /// Rebuilds rows from ML Kit line bounding boxes when OCR splits table cells across lines.
@@ -214,7 +247,7 @@ class CloudFunctionsService {
       category = 'Health';
     }
 
-    final totalAmount = _extractTotalFromText(text);
+    final totalAmount = _extractLineAmount(text, RegExp(r'\b(net\s*amount|grand\s*total|payable|total|amt)\b'));
 
     final currency = lowerText.contains('\$') ? '\$' : '₹';
     final invRegex = RegExp(r'(?:bill\s*no|inv|invoice|receipt\s*#?)[:\s]+([a-zA-Z0-9\-]+)', caseSensitive: false);

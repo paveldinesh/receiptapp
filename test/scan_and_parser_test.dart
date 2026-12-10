@@ -120,6 +120,33 @@ Nh Byepass
       expect(result['totalAmount'], equals(778.50));
       expect(result['computed'], isFalse);
     });
+
+    test('real bill gives Net Amount 817.00 and rejects hallucinated AI total 278.50', () async {
+      const bill = '''
+DHE PUTTU
+BillNo:54452 OrderNos:107996
+Dt:03/03/2018 09:54 PM
+1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00
+2 PACKAGE DRINKING 1.00 NOS 18.50 18.50
+WATER
+3 SPLENDOUR THALI 1.00 NOS 500.00 500.00
+4 SQUID ULARTHIYATHU 1.00 NOS 200.00 200.00
+Total: 778.50
+CGST @ 2.50 % 19.46
+SGST @ 2.50 % 19.46
+RoundOff -0.42
+Net Amount 817.00
+''';
+      final service = CloudFunctionsService();
+      final local = await service.parseReceiptText(bill, isFirebaseAvailable: false);
+      expect(local['totalAmount'], equals(817.00));
+      expect(local['totalSource'], equals('net'));
+
+      final aiMap = <String, dynamic>{'source': 'gemini', 'totalAmount': 278.50};
+      service.finalizeParsedResult(aiMap, bill);
+      expect(aiMap['totalAmount'], equals(817.00));
+      expect(aiMap['totalSource'], equals('net'));
+    });
   });
 
   group('OcrService.isImageReadable', () {
