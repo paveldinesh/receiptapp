@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 import '../../auth/data/auth_repository.dart';
 import '../data/receipt_repository.dart';
 import '../domain/receipt_model.dart';
@@ -10,6 +13,18 @@ import '../../../core/services/cloud_functions_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/merchant_extractor.dart';
 import '../../../core/constants/app_constants.dart';
+
+String? _encodeResizedBase64(String path) {
+  try {
+    final bytes = File(path).readAsBytesSync();
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final resized = decoded.width > 1024 ? img.copyResize(decoded, width: 1024) : decoded;
+    return base64Encode(img.encodeJpg(resized, quality: 85));
+  } catch (_) {
+    return null;
+  }
+}
 
 enum ReceiptScanStage {
   idle,
@@ -79,10 +94,12 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
         _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
       }
 
+      final imageBase64 = isFirebaseAvailable ? await compute(_encodeResizedBase64, file.path) : null;
       final parsedData = await CloudFunctionsService().parseReceiptText(
         rawText,
         isFirebaseAvailable: isFirebaseAvailable,
         recognizedText: recognizedText,
+        imageBase64: imageBase64,
       );
 
       final guess = MerchantExtractor.extract(recognizedText);

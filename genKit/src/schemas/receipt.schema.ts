@@ -36,7 +36,7 @@ export const LineItemSchema = z.object({
 export const ParsedReceiptSchema = z.object({
   merchant: z.string().describe('Store, business, or merchant name'),
   category: ReceiptCategorySchema.describe('Category of expenditure'),
-  purchaseDate: z.string().describe('Date of purchase in YYYY-MM-DD format'),
+  purchaseDate: z.string().nullable().optional().describe('Date of purchase in YYYY-MM-DD format. If no date is printed, return null. Do not guess.'),
   currency: z.string().default('₹').describe('Currency symbol or ISO code'),
   subtotal: z.number().describe('Subtotal amount before taxes'),
   tax: z.number().describe('Total tax or GST amount'),

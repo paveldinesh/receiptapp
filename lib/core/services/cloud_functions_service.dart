@@ -135,13 +135,17 @@ class CloudFunctionsService {
     String ocrText, {
     bool isFirebaseAvailable = false,
     RecognizedText? recognizedText,
+    String? imageBase64,
   }) async {
     String? cloudError;
     if (isFirebaseAvailable) {
       try {
         final result = await FirebaseFunctions.instance
             .httpsCallable('parseReceiptWithGemini')
-            .call({'text': ocrText});
+            .call({
+              'text': ocrText,
+              if (imageBase64 != null) 'imageBase64': imageBase64,
+            });
         
         final dynamic rawData = result.data;
         if (rawData is Map) {
