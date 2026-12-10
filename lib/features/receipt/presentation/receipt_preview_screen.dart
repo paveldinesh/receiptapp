@@ -50,6 +50,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   bool _totalComputed = false;
   bool _dateMissing = false;
   String? _cloudError;
+  String? _parseSource;
   // TODO-remove-before-merge: temporary debug raw parse output
   String? _debugRaw;
   
@@ -125,6 +126,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _candidates = List<String>.from(data['merchantCandidates'] ?? []);
       _merchantKey = data['merchantKey'] as String?;
       _cloudError = data['cloudError'] as String?;
+      _parseSource = data['source'] as String?;
       _debugRaw = data['debugRaw']?.toString();
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
       _totalMissing = rawTotal == null || rawTotal <= 0;
@@ -813,7 +815,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                           const SizedBox(width: spaceSm),
                           Expanded(
                             child: Text(
-                              'Parsed with Gemini AI — please verify values.',
+                              _parseSource == 'gemini'
+                                  ? 'Parsed with Gemini AI — please verify values.'
+                                  : 'Parsed on this device — please verify values.',
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold))),
                         ])),
                     const SizedBox(height: spaceMd),
