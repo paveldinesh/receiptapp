@@ -13,6 +13,13 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-10] `cloud_functions_service.dart` — included `totalSource`, `dateSource`, `invoiceSource`, and `totalRejectedReason` in `debugRaw`.
+- [2026-12-10] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — added `totalsMismatch` check (`items + tax + roundOff` vs `total`) with inline warning.
+- [2026-12-10] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — parse Indian `DD/MM/YYYY` dates, reject future/`>10yr` old dates, and show `"Date looks wrong, please check"`.
+- [2026-12-10] `cloud_functions_service.dart` — extract `BillNo`/`InvoiceNo` from OCR and override unverified AI `invoiceNumber`.
+- [2026-12-10] `cloud_functions_service.dart` — sum `CGST`/`SGST`/`IGST`/`VAT`/`GST` lines into `tax` and extract `roundOff`.
+- [2026-12-10] `cloud_functions_service.dart` — prioritize `Net Amount`/`Grand Total`/`Total` over AI total and reject unverified AI totals.
+
 - [2026-12-10] `cloud_functions_service.dart` — included full raw `ocrText` in `debugRaw` (`TODO-remove-before-merge`).
 - [2026-12-10] `receipt_preview_screen.dart` — show `"Parsed with Gemini AI"` only when `source == 'gemini'`, otherwise `"Parsed on this device"`.
 - [2026-12-10] `scan_receipt_screen.dart` — merge `line_items` across multi-page captures and preserve non-zero `totalAmount`.
