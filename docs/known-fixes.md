@@ -13,6 +13,8 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-10] `cloud_functions_service.dart`, `receipt_preview_screen.dart`, `scan_and_parser_test.dart` — never compute total from items; show `"Scan bottom of bill"` CTA when total is missing and `"Some items may be missing..."` on mismatch.
+
 - [2026-12-10] `test/scan_and_parser_test.dart` — added unit tests for `validateVerifiedResult` (817.00 pass vs 278.50 fail) and `ReceiptImageCache` SHA-256 lookup.
 - [2026-12-10] `receipt_preview_screen.dart` — show `"Offline: please check values"` when parsed locally without Gemini.
 - [2026-12-10] `receipt_controller.dart` — added SHA-256 `ReceiptImageCache` so rescans of the same image return instantly.

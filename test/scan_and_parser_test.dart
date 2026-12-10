@@ -211,6 +211,26 @@ Net Amount 817.00
       expect(hit!['totalAmount'], equals(817.00));
       expect(hit['merchant'], equals('DHE PUTTU'));
     });
+
+    test('items only with no total line returns null totalAmount and never computes from items', () async {
+      final service = CloudFunctionsService();
+      final result = await service.parseReceiptText(
+        '1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00\n2 SPLENDOUR THALI 1.00 NOS 500.00 500.00',
+        isFirebaseAvailable: false,
+      );
+      expect(result['totalAmount'], isNull);
+      expect(result['totalSource'], equals('none'));
+    });
+
+    test('items 278.50 with printed total 817.00 triggers totalsMismatch warning', () async {
+      final service = CloudFunctionsService();
+      final result = await service.parseReceiptText(
+        '1 ITEM A 1.00 NOS 278.50 278.50\nNet Amount 817.00',
+        isFirebaseAvailable: false,
+      );
+      expect(result['totalAmount'], equals(817.00));
+      expect(result['totalsMismatch'], isTrue);
+    });
   });
 
   group('OcrService.isImageReadable', () {

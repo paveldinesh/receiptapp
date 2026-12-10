@@ -47,7 +47,6 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   List<String> _candidates = [];
   String? _merchantKey;
   bool _totalMissing = false;
-  bool _totalComputed = false;
   bool _totalsMismatch = false;
   bool _dateMissing = false;
   bool _dateLooksWrong = false;
@@ -132,7 +131,6 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _debugRaw = data['debugRaw']?.toString();
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
       _totalMissing = rawTotal == null || rawTotal <= 0;
-      _totalComputed = data['computed'] == true;
       _totalsMismatch = data['totalsMismatch'] == true;
       _selectedCategory = data['category'] ?? 'Other';
       
@@ -885,10 +883,11 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                               decoration: InputDecoration(
                                 hintText: '0.00',
                                 helperText: _totalMissing
-                                    ? "Couldn't read the total, please enter it"
+                                    ? 'Receipt total not found in this photo. Scan the bottom of the bill, or type the total.'
                                     : (_totalsMismatch
-                                        ? "Items and total don't match, please check"
-                                        : (_totalComputed ? 'Computed from items, please verify' : null)),
+                                        ? 'Some items may be missing. Check the list against the bill.'
+                                        : null),
+                                helperMaxLines: 2,
                                 helperStyle: const TextStyle(color: AppColors.warning),
                               ),
                               validator: (val) {
@@ -897,6 +896,15 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                                 }
                                 return null;
                               }),
+                            if (_totalMissing)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () => context.push('/scan'),
+                                  icon: const Icon(Icons.document_scanner_outlined, size: 16),
+                                  label: const Text('Scan bottom of bill'),
+                                ),
+                              ),
                           ])),
                       const SizedBox(width: spaceMd),
                       Expanded(

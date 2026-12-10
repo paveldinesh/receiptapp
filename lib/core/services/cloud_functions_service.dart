@@ -107,22 +107,6 @@ class CloudFunctionsService {
       }
     }
 
-    final items = map['line_items'] as List?;
-    if (items != null && items.isNotEmpty) {
-      double sum = 0;
-      for (final item in items) {
-        if (item is Map) {
-          sum += (item['amount'] as num?)?.toDouble() ?? 0.0;
-        }
-      }
-      if (sum > 0) {
-        map['totalAmount'] = sum;
-        map['computed'] = true;
-        map['totalSource'] = 'items';
-        return;
-      }
-    }
-
     map['totalAmount'] = null;
     map['computed'] = false;
     map['totalSource'] = 'none';
