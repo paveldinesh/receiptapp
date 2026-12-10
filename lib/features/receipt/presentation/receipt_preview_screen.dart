@@ -259,9 +259,25 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   }
 
   void _removeLineItem(int index) {
+    final removed = _lineItems[index];
     setState(() {
       _lineItems.removeAt(index);
     });
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Item removed'),
+        action: SnackBarAction(
+          label: 'UNDO',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() {
+              _lineItems.insert(index.clamp(0, _lineItems.length), removed);
+            });
+          },
+        ),
+      ),
+    );
   }
 
   void _openEditDialog(int index) {
@@ -641,13 +657,14 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: textPrimary))),
+                      const SizedBox(width: 8),
                       // Delete button
                       SizedBox(
-                        width: 28,
-                        height: 28,
+                        width: 40,
+                        height: 40,
                         child: IconButton(
                           padding: EdgeInsets.zero,
-                          iconSize: 16,
+                          iconSize: 18,
                           icon: const Icon(Icons.close_rounded, color: AppColors.error),
                           onPressed: () => _removeLineItem(idx))),
                     ])),
