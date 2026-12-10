@@ -183,6 +183,67 @@ class CloudFunctionsService {
     map['invoiceSource'] = 'none';
   }
 
+  bool _isDatePlausible(DateTime d, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final endOfToday = DateTime(ref.year, ref.month, ref.day, 23, 59, 59);
+    final tenYearsAgo = DateTime(ref.year - 10, ref.month, ref.day);
+    return !d.isAfter(endOfToday) && !d.isBefore(tenYearsAgo);
+  }
+
+  DateTime? extractDateFromText(String text) {
+    final indianRegex = RegExp(r'\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b');
+    final match = indianRegex.firstMatch(text);
+    if (match != null) {
+      final day = int.tryParse(match.group(1)!);
+      final month = int.tryParse(match.group(2)!);
+      final year = int.tryParse(match.group(3)!);
+      if (day != null && month != null && year != null && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return DateTime(year, month, day);
+      }
+    }
+    return null;
+  }
+
+  void _resolveDate(Map<String, dynamic> map, String ocrText, {DateTime? now}) {
+    final ocrDate = extractDateFromText(ocrText);
+    if (ocrDate != null) {
+      if (!_isDatePlausible(ocrDate, now: now)) {
+        map['purchaseDate'] = null;
+        map['dateLooksWrong'] = true;
+        map['dateSource'] = 'rejected_ocr';
+        return;
+      }
+      map['purchaseDate'] =
+          '${ocrDate.year.toString().padLeft(4, '0')}-${ocrDate.month.toString().padLeft(2, '0')}-${ocrDate.day.toString().padLeft(2, '0')}';
+      map['dateLooksWrong'] = false;
+      map['dateSource'] = 'ocr';
+      return;
+    }
+
+    final aiStr = map['purchaseDate'] as String?;
+    final aiDate = aiStr != null ? DateTime.tryParse(aiStr) : null;
+    if (aiDate != null) {
+      final ddMmYyyy =
+          '${aiDate.day.toString().padLeft(2, '0')}/${aiDate.month.toString().padLeft(2, '0')}/${aiDate.year}';
+      final iso =
+          '${aiDate.year.toString().padLeft(4, '0')}-${aiDate.month.toString().padLeft(2, '0')}-${aiDate.day.toString().padLeft(2, '0')}';
+      if ((ocrText.contains(ddMmYyyy) || ocrText.contains(iso)) && _isDatePlausible(aiDate, now: now)) {
+        map['purchaseDate'] = iso;
+        map['dateLooksWrong'] = false;
+        map['dateSource'] = 'ai';
+        return;
+      }
+      map['purchaseDate'] = null;
+      map['dateLooksWrong'] = true;
+      map['dateSource'] = 'rejected_ai';
+      return;
+    }
+
+    map['purchaseDate'] = null;
+    map['dateLooksWrong'] = false;
+    map['dateSource'] = 'none';
+  }
+
   /// Applies local fallbacks and validation to a parsed result map (AI or local).
   void finalizeParsedResult(Map<String, dynamic> map, String ocrText) {
     var localItems = parseLineItems(ocrText);
@@ -197,6 +258,7 @@ class CloudFunctionsService {
     map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
     _resolveInvoice(map, ocrText);
+    _resolveDate(map, ocrText);
   }
 
   /// Rebuilds rows from ML Kit line bounding boxes when OCR splits table cells across lines.
@@ -259,6 +321,7 @@ class CloudFunctionsService {
     map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
     _resolveInvoice(map, ocrText);
+    _resolveDate(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -280,6 +343,7 @@ class CloudFunctionsService {
     map['roundOff'] = extractRoundOffFromText(ocrText);
     _resolveTotal(map, ocrText);
     _resolveInvoice(map, ocrText);
+    _resolveDate(map, ocrText);
           if (kScanDebugOverlay) {
             map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
           }
@@ -352,6 +416,7 @@ class CloudFunctionsService {
       'line_items': lineItems,
     };
     _resolveTotal(result, text);
+    _resolveDate(result, text);
     return result;
   }
 }

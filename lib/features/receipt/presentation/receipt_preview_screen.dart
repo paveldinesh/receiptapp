@@ -49,6 +49,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   bool _totalMissing = false;
   bool _totalComputed = false;
   bool _dateMissing = false;
+  bool _dateLooksWrong = false;
   String? _cloudError;
   String? _parseSource;
   // TODO-remove-before-merge: temporary debug raw parse output
@@ -150,6 +151,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
 
       final dateStr = data['purchaseDate'] as String?;
       final parsedDate = dateStr != null ? DateTime.tryParse(dateStr) : null;
+      _dateLooksWrong = data['dateLooksWrong'] == true;
       if (parsedDate != null) {
         _purchaseDate = parsedDate;
         _dateController.text = DateFormat('d MMMM yyyy').format(_purchaseDate);
@@ -236,6 +238,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
         _purchaseDate = picked;
         _dateController.text = DateFormat('d MMMM yyyy').format(_purchaseDate);
         _dateMissing = false;
+        _dateLooksWrong = false;
       });
     }
   }
@@ -903,7 +906,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                               onTap: _selectDate,
                               decoration: InputDecoration(
                                 hintText: 'Select date',
-                                helperText: _dateMissing ? 'Date not found, please check' : null,
+                                helperText: _dateLooksWrong
+                                    ? 'Date looks wrong, please check'
+                                    : (_dateMissing ? 'Date not found, please check' : null),
                                 helperStyle: const TextStyle(color: AppColors.warning),
                                 suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18))),
                           ])),
