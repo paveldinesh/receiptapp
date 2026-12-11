@@ -8,8 +8,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:receiptvault_flutter/core/constants/app_constants.dart';
 import 'package:receiptvault_flutter/core/services/cloud_functions_service.dart';
 import 'package:receiptvault_flutter/core/services/ocr_service.dart';
+import 'package:receiptvault_flutter/features/auth/data/auth_repository.dart';
+import 'package:receiptvault_flutter/features/auth/domain/user_model.dart';
+import 'package:receiptvault_flutter/features/receipt/data/receipt_repository.dart';
+import 'package:receiptvault_flutter/features/receipt/domain/receipt_model.dart';
 import 'package:receiptvault_flutter/features/receipt/presentation/receipt_controller.dart';
 import 'package:receiptvault_flutter/features/receipt/presentation/receipt_preview_screen.dart';
+
+class _FakeReceiptRepository implements ReceiptRepository {
+  @override
+  Stream<List<ReceiptModel>> streamReceipts(String userId) => const Stream.empty();
+  @override
+  Future<void> addReceipt(ReceiptModel receipt) async {}
+  @override
+  Future<void> updateReceipt(ReceiptModel receipt) async {}
+  @override
+  Future<void> deleteReceipt(String receiptId) async {}
+  @override
+  Future<void> seedInitialData(String userId) async {}
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  @override
+  Stream<UserModel?> get authStateChanges => const Stream.empty();
+  @override
+  Future<UserModel?> signIn(String email, String password) async => null;
+  @override
+  Future<UserModel?> signUp(String email, String password, String name) async => null;
+  @override
+  Future<void> signOut() async {}
+  @override
+  UserModel? get currentUser => null;
+}
 
 class _PickerGuard {
   bool isPicking = false;
@@ -495,8 +525,12 @@ Net Amount 560.00
 
     testWidgets('null total_amount shows "Total not in photo" and leaves field empty, tax is shown', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            receiptRepositoryProvider.overrideWithValue(_FakeReceiptRepository()),
+            authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+          ],
+          child: const MaterialApp(
             home: ReceiptPreviewScreen(
               parsedData: {
                 'source': 'gemini',
@@ -534,6 +568,10 @@ Net Amount 560.00
 
         await tester.pumpWidget(
           ProviderScope(
+            overrides: [
+              receiptRepositoryProvider.overrideWithValue(_FakeReceiptRepository()),
+              authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
+            ],
             child: MaterialApp(
               home: ReceiptPreviewScreen(
                 imagePath: file.path,
