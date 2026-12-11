@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:receiptvault_flutter/core/constants/app_constants.dart';
 import 'package:receiptvault_flutter/core/services/cloud_functions_service.dart';
 import 'package:receiptvault_flutter/core/services/ocr_service.dart';
@@ -488,6 +489,10 @@ Net Amount 560.00
   });
 
   group('ReceiptPreviewScreen widget tests', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
     testWidgets('null total_amount shows "Total not in photo" and leaves field empty, tax is shown', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
@@ -507,7 +512,8 @@ Net Amount 560.00
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.textContaining('Total not in photo'), findsOneWidget);
       final totalField = tester.widget<TextFormField>(find.byKey(const Key('total-amount-field')));
@@ -542,10 +548,12 @@ Net Amount 560.00
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
         await tester.tap(find.byKey(const Key('bill-thumbnail')));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
 
         expect(find.byType(InteractiveViewer), findsOneWidget);
         expect(find.byKey(const Key('close-bill-viewer')), findsOneWidget);
