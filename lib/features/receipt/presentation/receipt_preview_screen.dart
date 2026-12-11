@@ -114,15 +114,15 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
 
     if (widget.existingReceipt == null) {
       if (widget.parsedData != null) {
-        _applyParsedData(widget.parsedData!);
+        _applyParsedData(widget.parsedData!, notify: false);
       } else if (widget.ocrText != null && _effectiveImagePath != null) {
         _runParserSimulation();
       }
     }
   }
 
-  void _applyParsedData(Map<String, dynamic> data) {
-    setState(() {
+  void _applyParsedData(Map<String, dynamic> data, {bool notify = true}) {
+    void apply() {
       _hasAppliedParsedData = true;
       _candidates = List<String>.from(data['merchantCandidates'] ?? []);
       _merchantKey = data['merchantKey'] as String?;
@@ -196,7 +196,12 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
           }
         }
       }
-    });
+    }
+    if (notify && mounted) {
+      setState(apply);
+    } else {
+      apply();
+    }
   }
 
   void _runParserSimulation() {
