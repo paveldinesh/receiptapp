@@ -13,15 +13,38 @@ const double kMinLuminance = 35.0;
 /// Minimum Laplacian variance at ~800px width for an image to be considered sharp enough for OCR.
 const double kMinLaplacianVariance = 15.0;
 
+/// Pixel luminance (0-255) above which a pixel is considered blown-out glare.
+const int kGlareLuminanceThreshold = 250;
+
+/// Maximum fraction of blown-out pixels before flagging glare.
+const double kMaxGlareRatio = 0.25;
+
+/// Maximum long side in pixels for preprocessed receipt images.
+const int kMaxReceiptLongSide = 1600;
+
 class ImageQualityMetrics {
   final double luminance;
   final double variance;
+  final double glareRatio;
   final bool isReadable;
   const ImageQualityMetrics({
     required this.luminance,
     required this.variance,
+    this.glareRatio = 0.0,
     required this.isReadable,
   });
+
+  bool get isTooDark => luminance < kMinLuminance;
+  bool get isTooBlurry => variance < kMinLaplacianVariance;
+  bool get hasGlare => glareRatio > kMaxGlareRatio;
+
+  /// Specific user-facing hint when a capture fails quality checks.
+  String? get failureHint {
+    if (isTooDark) return 'Too dark — move to better light and retake';
+    if (hasGlare) return 'Too much glare — reduce glare and tilt slightly';
+    if (isTooBlurry) return 'Too blurry — move closer and hold steady';
+    return null;
+  }
 }
 
 ImageQualityMetrics _measureImageQualitySync(String path) {
@@ -29,19 +52,25 @@ ImageQualityMetrics _measureImageQualitySync(String path) {
     final bytes = File(path).readAsBytesSync();
     final decoded = img.decodeImage(bytes);
     if (decoded == null) {
-      return const ImageQualityMetrics(luminance: 255, variance: 999, isReadable: true);
+      return const ImageQualityMetrics(luminance: 255, variance: 999, glareRatio: 0.0, isReadable: true);
     }
 
-    // Separate luminance check on a fast 200px-wide grayscale copy
+    // Separate luminance & glare check on a fast 200px-wide grayscale copy
     final lumSample = img.grayscale(img.copyResize(decoded, width: min(200, decoded.width)));
     double sumLum = 0;
+    int glareCount = 0;
     final lumCount = lumSample.width * lumSample.height;
     for (int y = 0; y < lumSample.height; y++) {
       for (int x = 0; x < lumSample.width; x++) {
-        sumLum += lumSample.getPixel(x, y).r;
+        final r = lumSample.getPixel(x, y).r;
+        sumLum += r;
+        if (r >= kGlareLuminanceThreshold) {
+          glareCount++;
+        }
       }
     }
     final meanLum = lumCount > 0 ? sumLum / lumCount : 255.0;
+    final glareRatio = lumCount > 0 ? glareCount / lumCount : 0.0;
 
     // Sharpness check at ~800px wide so blur isn't smoothed away by downscaling
     final sharpSample = img.grayscale(
@@ -68,10 +97,47 @@ ImageQualityMetrics _measureImageQualitySync(String path) {
         ? (sumLapSq / interior) - pow(sumLap / interior, 2).toDouble()
         : 999.0;
 
-    final readable = meanLum >= kMinLuminance && variance >= kMinLaplacianVariance;
-    return ImageQualityMetrics(luminance: meanLum, variance: variance, isReadable: readable);
+    final readable = meanLum >= kMinLuminance &&
+        variance >= kMinLaplacianVariance &&
+        glareRatio <= kMaxGlareRatio;
+    return ImageQualityMetrics(
+      luminance: meanLum,
+      variance: variance,
+      glareRatio: glareRatio,
+      isReadable: readable,
+    );
   } catch (_) {
-    return const ImageQualityMetrics(luminance: 255, variance: 999, isReadable: true);
+    return const ImageQualityMetrics(luminance: 255, variance: 999, glareRatio: 0.0, isReadable: true);
+  }
+}
+
+String _preprocessImageSync(String originalPath) {
+  try {
+    final originalFile = File(originalPath);
+    final bytes = originalFile.readAsBytesSync();
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return originalPath;
+
+    img.Image resized = decoded;
+    final longSide = max(decoded.width, decoded.height);
+    if (longSide > kMaxReceiptLongSide) {
+      if (decoded.width >= decoded.height) {
+        resized = img.copyResize(decoded, width: kMaxReceiptLongSide);
+      } else {
+        resized = img.copyResize(decoded, height: kMaxReceiptLongSide);
+      }
+    }
+
+    // Apply Grayscale and Contrast enhancement filter
+    img.grayscale(resized);
+    img.adjustColor(resized, contrast: 1.2);
+
+    final processedBytes = img.encodeJpg(resized, quality: 85);
+    final String tempPath = '${originalPath}_processed.jpg';
+    File(tempPath).writeAsBytesSync(processedBytes);
+    return tempPath;
+  } catch (_) {
+    return originalPath;
   }
 }
 
@@ -91,40 +157,33 @@ class OcrService {
     return metrics.isReadable;
   }
 
-  /// Runs Google ML Kit local OCR pipeline after pre-processing low contrast images
-  static Future<RecognizedText> recognizeReceiptText(File imageFile) async {
-    // 1. Image preprocessing (Sharpen / Convert grayscale to improve ML Kit recognition accuracy)
-    final File processedFile = await _preprocessImage(imageFile);
+  /// Resizes to 1600px long side, converts to grayscale, boosts contrast, and encodes JPEG at quality 85.
+  static Future<File> preprocessReceiptImage(File originalFile) async {
+    try {
+      final outPath = await compute(_preprocessImageSync, originalFile.path);
+      return File(outPath);
+    } catch (_) {
+      return originalFile;
+    }
+  }
 
-    // 2. Instantiate local ML Kit text recognizer
+  /// Runs Google ML Kit local OCR pipeline on a preprocessed receipt image.
+  static Future<RecognizedText> recognizeReceiptText(
+    File imageFile, {
+    bool skipPreprocess = false,
+  }) async {
+    final File processedFile =
+        skipPreprocess ? imageFile : await preprocessReceiptImage(imageFile);
+
+    // Instantiate local ML Kit text recognizer
     final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final InputImage inputImage = InputImage.fromFile(processedFile);
-    
+
     try {
       final RecognizedText recognizedText = await textRecognizer.processImage(inputImage);
       return recognizedText;
     } finally {
       await textRecognizer.close();
-    }
-  }
-
-  static Future<File> _preprocessImage(File originalFile) async {
-    try {
-      final bytes = await originalFile.readAsBytes();
-      final image = img.decodeImage(bytes);
-      if (image == null) return originalFile;
-
-      // Apply Grayscale and Contrast enhancement filter
-      img.grayscale(image);
-      img.adjustColor(image, contrast: 1.2);
-
-      final processedBytes = img.encodeJpg(image, quality: 85);
-      final String tempPath = '${originalFile.path}_processed.jpg';
-      final File tempFile = File(tempPath);
-      await tempFile.writeAsBytes(processedBytes);
-      return tempFile;
-    } catch (_) {
-      return originalFile;
     }
   }
 }

@@ -8,7 +8,6 @@ import 'receipt_controller.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/line_item_model.dart';
 import '../domain/receipt_model.dart';
-import '../../../core/constants/app_constants.dart';
 import '../../../core/services/merchant_extractor.dart';
 import '../../../theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
@@ -52,8 +51,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   bool _dateLooksWrong = false;
   String? _cloudError;
   String? _parseSource;
-  // TODO-remove-before-merge: temporary debug raw parse output
-  String? _debugRaw;
+  String? _totalSource;
+  bool _totalVerified = false;
+  bool _checkTotal = false;
   
   DateTime _purchaseDate = DateTime.now();
   String _selectedCategory = 'Other';
@@ -128,7 +128,9 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _merchantKey = data['merchantKey'] as String?;
       _cloudError = data['cloudError'] as String?;
       _parseSource = data['source'] as String?;
-      _debugRaw = data['debugRaw']?.toString();
+      _totalSource = data['totalSource'] as String?;
+      _totalVerified = data['totalVerified'] == true;
+      _checkTotal = data['checkTotal'] == true;
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
       _totalMissing = rawTotal == null || rawTotal <= 0;
       _totalsMismatch = data['totalsMismatch'] == true;
@@ -425,9 +427,12 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
 
   Future<void> _save() async {
     if (_formKey.currentState?.validate() ?? false) {
-      final total = double.parse(_amountController.text.trim());
-      final tax = double.parse(_taxController.text.trim());
-      final subtotal = total - tax;
+      final rawAmount = _amountController.text.trim();
+      final parsedTotal = rawAmount.isEmpty ? null : double.tryParse(rawAmount);
+      final isMissingTotal = parsedTotal == null || parsedTotal <= 0;
+      final total = parsedTotal ?? 0.0;
+      final tax = double.tryParse(_taxController.text.trim()) ?? 0.0;
+      final subtotal = total > tax ? total - tax : 0.0;
       final isFirebase = ref.read(firebaseAvailableProvider);
 
       // Convert LineItemModel list → legacy products map format
@@ -474,10 +479,23 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
         }
 
         await MerchantMemory.remember(_merchantKey, _merchantController.text.trim());
+        if (isMissingTotal) {
+          await PendingDraftStore.saveDraft({
+            'merchant': _merchantController.text.trim(),
+            'totalAmount': total,
+            'status': 'needs review',
+          });
+        }
 
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Receipt saved successfully!'), backgroundColor: AppColors.success));
+          SnackBar(
+            content: Text(
+              isMissingTotal ? 'Receipt saved (needs review)' : 'Receipt saved successfully!',
+            ),
+            backgroundColor: isMissingTotal ? AppColors.warning : AppColors.success,
+          ),
+        );
         context.go('/home');
       } catch (e) {
         if (mounted) {
@@ -634,13 +652,23 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                     children: [
                       Expanded(
                         flex: 5,
-                        child: Text(
-                          item.name.isNotEmpty ? item.name : 'Unnamed item',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: item.name.isNotEmpty ? textPrimary : textSec,
-                                fontStyle: item.name.isEmpty ? FontStyle.italic : null),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name.isNotEmpty ? item.name : 'Unnamed item',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: item.name.isNotEmpty ? textPrimary : textSec,
+                                    fontStyle: item.name.isEmpty ? FontStyle.italic : null),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
+                            Text(
+                              item.source == 'gemini' ? 'Read by Gemini' : 'Read on device',
+                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    fontSize: 10,
+                                    color: textSec)),
+                          ],
+                        )),
                       Expanded(
                         flex: 3,
                         child: Text(
@@ -649,12 +677,26 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                           style: Theme.of(context).textTheme.labelSmall?.copyWith(color: textSec))),
                       Expanded(
                         flex: 2,
-                        child: Text(
-                          amountStr,
-                          textAlign: TextAlign.right,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: textPrimary))),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              amountStr,
+                              textAlign: TextAlign.right,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: textPrimary)),
+                            if (item.needsCheck || item.amount <= 0)
+                              const Text(
+                                'Check',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.warning,
+                                ),
+                              ),
+                          ],
+                        )),
                       const SizedBox(width: 8),
                       // Delete button
                       SizedBox(
@@ -837,7 +879,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             child: Text(
                               _parseSource == 'gemini'
                                   ? 'Read by Gemini'
-                                  : 'Read on this device',
+                                  : 'Read on device',
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold))),
                         ])),
                     const SizedBox(height: spaceMd),
@@ -875,7 +917,40 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Total Amount (₹)', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Total Amount (₹)',
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                        ),
+                                  ),
+                                ),
+                                if (_hasAppliedParsedData && !_totalMissing) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _totalSource == 'gemini' ? 'Read by Gemini' : 'Read on device',
+                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          fontSize: 10,
+                                          color: AppColors.primary,
+                                        ),
+                                  ),
+                                ],
+                                if (_hasAppliedParsedData && (_totalMissing || !_totalVerified || _checkTotal)) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    (_checkTotal && _cloudError != null) ? 'Check total' : 'Check',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.warning,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                             const SizedBox(height: spaceSm),
                             TextFormField(
                               controller: _amountController,
@@ -883,7 +958,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                               decoration: InputDecoration(
                                 hintText: '0.00',
                                 helperText: _totalMissing
-                                    ? 'Receipt total not found in this photo. Scan the bottom of the bill, or type the total.'
+                                    ? 'Receipt total not found — will save as needs review, or type the total.'
                                     : (_totalsMismatch
                                         ? 'Some items may be missing. Check the list against the bill.'
                                         : null),
@@ -891,7 +966,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                                 helperStyle: const TextStyle(color: AppColors.warning),
                               ),
                               validator: (val) {
-                                if (val == null || val.isEmpty || double.tryParse(val) == null) {
+                                if (val != null && val.trim().isNotEmpty && double.tryParse(val.trim()) == null) {
                                   return 'Invalid amount';
                                 }
                                 return null;
@@ -1041,20 +1116,6 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                         ]
                       ])),
                   const SizedBox(height: spaceLg),
-                  // TODO-remove-before-merge: temporary debug raw parse viewer
-                  if (kScanDebugOverlay && _debugRaw != null)
-                    ExpansionTile(
-                      title: const Text('Debug: raw parse'),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(spaceSm),
-                          child: SelectableText(
-                            _debugRaw!,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ],
-                    ),
                 ]))),
 
           if (authState.isLoading)

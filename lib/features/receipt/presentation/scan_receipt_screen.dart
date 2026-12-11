@@ -8,11 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:camera/camera.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
-import 'package:image/image.dart' as img; 
 import 'receipt_controller.dart';
 import 'page_review_screen.dart';
 import '../../auth/data/auth_repository.dart';
-import '../../../core/constants/app_constants.dart';
 import '../../../core/services/ocr_service.dart';
 import '../../../theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
@@ -38,8 +36,6 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
   final List<String> _capturedPages = [];
   final List<String> _ocrResults = [];
   Map<String, dynamic>? _lastParsedData;
-  // TODO-remove-before-merge: temporary debug metrics for tuning blur/luminance
-  ImageQualityMetrics? _lastQualityMetrics;
 
   @override
   void initState() {
@@ -99,14 +95,11 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
     setState(() => _isProcessing = true);
     try {
       final metrics = await OcrService.measureImageQuality(file);
-      if (kScanDebugOverlay && mounted) {
-        setState(() => _lastQualityMetrics = metrics);
-      }
       if (!metrics.isReadable) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Too blurry or too dark, retake'),
+            SnackBar(
+              content: Text(metrics.failureHint ?? 'Move closer and retake'),
               backgroundColor: AppColors.error,
             ),
           );
@@ -169,20 +162,6 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
     }
   }
 
-  Future<File> _resizeTo1600(File file) async {
-    try {
-      final bytes = await file.readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null || decoded.width <= 1600) return file;
-      final resized = img.copyResize(decoded, width: 1600);
-      final outPath = '${file.path}_1600.jpg';
-      final outFile = File(outPath)..writeAsBytesSync(img.encodeJpg(resized, quality: 88));
-      return outFile;
-    } catch (_) {
-      return file;
-    }
-  }
-
   Future<bool> _tryDocumentScanner() async {
     if (!Platform.isAndroid) return false;
     try {
@@ -198,8 +177,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
       await scanner.close();
       if (result.images.isNotEmpty) {
         for (final path in result.images) {
-          final resized = await _resizeTo1600(File(path));
-          await _handleImageFile(resized);
+          await _handleImageFile(File(path));
         }
         return true;
       }
@@ -390,24 +368,6 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
                   border: Border.all(color: Colors.white24)),
                 child: const Icon(Icons.close_rounded, color: Colors.white, size: 22)))),
 
-          // TODO-remove-before-merge: temporary debug overlay for blur/luminance tuning
-          if (kScanDebugOverlay && _lastQualityMetrics != null)
-            Positioned(
-              top: topPadding + 68,
-              left: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'lum: ${_lastQualityMetrics!.luminance.toStringAsFixed(1)} | var: ${_lastQualityMetrics!.variance.toStringAsFixed(1)}',
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
-                ),
-              ),
-            ),
-
           if (_capturedPages.isNotEmpty)
             Positioned(
               top: topPadding + 16,
@@ -442,24 +402,6 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
                   size: 22)))),
 
           // ── Thumbnail Strip Above Shutter ──
-          // TODO-remove-before-merge: temporary debug overlay for blur/luminance tuning
-          if (kScanDebugOverlay && _lastQualityMetrics != null)
-            Positioned(
-              top: topPadding + 68,
-              left: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'lum: ${_lastQualityMetrics!.luminance.toStringAsFixed(1)} | var: ${_lastQualityMetrics!.variance.toStringAsFixed(1)}',
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
-                ),
-              ),
-            ),
-
           if (_capturedPages.isNotEmpty)
             Positioned(
               bottom: bottomPadding + 124,

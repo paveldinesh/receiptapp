@@ -2,7 +2,38 @@ import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import '../constants/app_constants.dart';
+
+/// Tracks per-user daily Gemini call counts (max 30/day).
+class DailyGeminiLimit {
+  static const int maxCallsPerDay = 30;
+  static const String limitReachedMessage = 'daily limit reached, use manual entry';
+
+  final Map<String, int> _counts = {};
+
+  String _key(String userId, DateTime now) {
+    final d = now.toUtc();
+    final day =
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return '$userId:$day';
+  }
+
+  /// Increments the counter for [userId] and returns `null` if allowed,
+  /// or [limitReachedMessage] when the 31st+ call is attempted.
+  String? tryConsume(String userId, {DateTime? now}) {
+    final k = _key(userId, now ?? DateTime.now());
+    final current = _counts[k] ?? 0;
+    if (current >= maxCallsPerDay) {
+      return limitReachedMessage;
+    }
+    _counts[k] = current + 1;
+    return null;
+  }
+
+  int countFor(String userId, {DateTime? now}) =>
+      _counts[_key(userId, now ?? DateTime.now())] ?? 0;
+
+  void reset() => _counts.clear();
+}
 
 class CloudFunctionsService {
   static final _warrantySignal = RegExp(
@@ -85,6 +116,7 @@ class CloudFunctionsService {
             'rate': rate,
             'amount': amount,
             'needsCheck': false,
+            'source': 'device',
           });
           decisionLog?.add('ACCEPT(row): $rawLine');
           lastWasItem = true;
@@ -103,6 +135,7 @@ class CloudFunctionsService {
             'rate': 0.0,
             'amount': 0.0,
             'needsCheck': true,
+            'source': 'device',
           });
           decisionLog?.add('ACCEPT(check, no amount): $rawLine');
           lastWasItem = true;
@@ -469,83 +502,187 @@ class CloudFunctionsService {
     return failures;
   }
 
+  static const int maxImageBytes = 500 * 1024;
+  static const int maxImageLongSide = 1600;
+
+  String? _extractAmountInWordsFromText(String text) {
+    final match = RegExp(
+      r'(?:amount\s+in\s+words|rupees|inr)[:\s\-]*([A-Za-z\s]+?\bonly\b)',
+      caseSensitive: false,
+    ).firstMatch(text);
+    return match?.group(1)?.trim();
+  }
+
+  /// Total is verified when it appears in the OCR text and, if amount_in_words exists, matches it.
+  bool isTotalVerified(Map<String, dynamic> result, String ocrText) {
+    final total = (result['totalAmount'] as num?)?.toDouble();
+    if (total == null || total <= 0) return false;
+    if (!_numberAppearsInText(total, ocrText)) return false;
+
+    final words = (result['amount_in_words'] ??
+            result['amountInWords'] ??
+            _extractAmountInWordsFromText(ocrText))
+        as String?;
+    final wordsTotal = amountInWordsToNumber(words);
+    if (wordsTotal != null && (wordsTotal - total).abs() > 1.00) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Step 2 gate: call Gemini ONLY IF total is missing/unverified, or any item price is missing.
+  bool needsGeminiFallback(Map<String, dynamic> localResult, String ocrText) {
+    if (!isTotalVerified(localResult, ocrText)) return true;
+    final items = localResult['line_items'] as List?;
+    if (items != null) {
+      for (final item in items) {
+        if (item is Map) {
+          final amt = (item['amount'] as num?)?.toDouble() ?? 0.0;
+          if (item['needsCheck'] == true || amt <= 0) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  Future<Map<String, dynamic>> _callParseReceiptWithGemini(
+    String ocrText,
+    String? imageBase64,
+  ) async {
+    if (imageBase64 != null) {
+      final byteLen = base64Decode(imageBase64).length;
+      if (byteLen > maxImageBytes) {
+        throw Exception('Image exceeds 500KB limit');
+      }
+    }
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('parseReceiptWithGemini')
+        .call({
+          'text': ocrText,
+          if (imageBase64 != null) 'imageBase64': imageBase64,
+        })
+        .timeout(const Duration(seconds: 20));
+
+    final dynamic rawData = result.data;
+    if (rawData is Map) {
+      return Map<String, dynamic>.from(rawData);
+    } else if (rawData is String) {
+      return Map<String, dynamic>.from(json.decode(rawData) as Map);
+    }
+    throw Exception('Invalid response from parseReceiptWithGemini');
+  }
+
+  List<Map<String, dynamic>> _normalizeGeminiItems(dynamic rawItems) {
+    if (rawItems is! List) return [];
+    final out = <Map<String, dynamic>>[];
+    for (final entry in rawItems) {
+      if (entry is! Map) continue;
+      final m = Map<String, dynamic>.from(entry);
+      final name = (m['name'] as String?)?.trim() ?? '';
+      if (name.isEmpty) continue;
+      final amt = (m['amount'] as num?)?.toDouble();
+      final missing = amt == null || amt <= 0;
+      out.add({
+        'name': name,
+        'quantity': (m['quantity'] as num?)?.toInt() ?? 1,
+        'rate': (m['rate'] as num?)?.toDouble() ?? (amt ?? 0.0),
+        'amount': amt ?? 0.0,
+        'needsCheck': missing,
+        'source': 'gemini',
+      });
+    }
+    return out;
+  }
+
   Future<Map<String, dynamic>> parseReceiptText(
     String ocrText, {
     bool isFirebaseAvailable = false,
     RecognizedText? recognizedText,
     String? imageBase64,
+    int? imageLongSide,
+    Future<Map<String, dynamic>> Function(String ocrText, String? imageBase64)?
+        geminiCaller,
   }) async {
-    String? cloudError;
-    if (isFirebaseAvailable) {
-      try {
-        final result = await FirebaseFunctions.instance
-            .httpsCallable('parseReceiptWithGemini')
-            .call({
-              'text': ocrText,
-              if (imageBase64 != null) 'imageBase64': imageBase64,
-            })
-            .timeout(const Duration(seconds: 20));
-        
-        final dynamic rawData = result.data;
-        if (rawData is Map) {
-          final map = {...Map<String, dynamic>.from(rawData), 'source': 'gemini'};
-          final aiItems = map['line_items'] as List?;
-          if (aiItems == null || aiItems.isEmpty) {
-            var localItems = parseLineItems(ocrText);
-            if (localItems.isEmpty && recognizedText != null) {
-              localItems = parseLineItems(rebuildRowsFromBoxes(recognizedText));
-            }
-            if (localItems.isNotEmpty) map['line_items'] = localItems;
-          }
-          final localTax = extractTaxFromText(ocrText);
-    if (localTax > 0) {
-      map['tax'] = localTax;
-    }
-    map['roundOff'] = extractRoundOffFromText(ocrText);
-    _resolveTotal(map, ocrText);
-    _resolveInvoice(map, ocrText);
-    _resolveDate(map, ocrText);
-          if (kScanDebugOverlay) {
-            map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
-          }
-          return map;
-        } else if (rawData is String) {
-          final map = {...Map<String, dynamic>.from(json.decode(rawData)), 'source': 'gemini'};
-          final aiItems = map['line_items'] as List?;
-          if (aiItems == null || aiItems.isEmpty) {
-            var localItems = parseLineItems(ocrText);
-            if (localItems.isEmpty && recognizedText != null) {
-              localItems = parseLineItems(rebuildRowsFromBoxes(recognizedText));
-            }
-            if (localItems.isNotEmpty) map['line_items'] = localItems;
-          }
-          final localTax = extractTaxFromText(ocrText);
-    if (localTax > 0) {
-      map['tax'] = localTax;
-    }
-    map['roundOff'] = extractRoundOffFromText(ocrText);
-    _resolveTotal(map, ocrText);
-    _resolveInvoice(map, ocrText);
-    _resolveDate(map, ocrText);
-          if (kScanDebugOverlay) {
-            map['debugRaw'] = {...map, 'ocrTextLength': ocrText.length}.toString();
-          }
-          return map;
-        }
-      } catch (e) {
-        cloudError = e.toString();
-        debugPrint('Cloud Function call failed: $e. Falling back to local parser.');
-      }
-    }
-    
+    // Step 1: ML Kit on the phone (free).
     final local = _parseOcrTextLocally(ocrText, recognizedText: recognizedText);
-    if (cloudError != null) {
-      local['cloudError'] = cloudError;
+    local['totalVerified'] = isTotalVerified(local, ocrText);
+    local['checkTotal'] = !(local['totalVerified'] as bool);
+
+    // Step 2: Call Gemini ONLY IF total is missing/unverified, or any item price is missing.
+    if (!isFirebaseAvailable || !needsGeminiFallback(local, ocrText)) {
+      return local;
     }
-    if (kScanDebugOverlay) {
-      local['debugRaw'] = {...local, 'ocrTextLength': ocrText.length, 'ocrText': ocrText}.toString();
+
+    if (imageLongSide != null && imageLongSide > maxImageLongSide) {
+      local['cloudError'] = 'Image exceeds 1600px limit';
+      local['checkTotal'] = true;
+      return local;
     }
-    return local;
+
+    try {
+      final aiRaw = await (geminiCaller != null
+              ? geminiCaller(ocrText, imageBase64)
+              : _callParseReceiptWithGemini(ocrText, imageBase64))
+          .timeout(const Duration(seconds: 20));
+
+      final merged = Map<String, dynamic>.from(local);
+      merged['source'] = 'gemini';
+      if (aiRaw['bill_type'] != null) {
+        merged['bill_type'] = aiRaw['bill_type'];
+      }
+      if (aiRaw['amount_in_words'] != null) {
+        merged['amount_in_words'] = aiRaw['amount_in_words'];
+      }
+      if (aiRaw['confidence'] != null) {
+        merged['confidence'] = aiRaw['confidence'];
+      }
+
+      final aiTotal = (aiRaw['total_amount'] ?? aiRaw['totalAmount'] ?? aiRaw['total']) as num?;
+      final localTotal = (local['totalAmount'] as num?)?.toDouble();
+      final localVerified = local['totalVerified'] == true;
+
+      if (localVerified && localTotal != null && localTotal > 0) {
+        merged['totalAmount'] = localTotal;
+        merged['totalSource'] = local['totalSource'] ?? 'device';
+        merged['totalVerified'] = true;
+      } else if (aiTotal != null && aiTotal.toDouble() > 0) {
+        merged['totalAmount'] = aiTotal.toDouble();
+        merged['totalSource'] = 'gemini';
+        merged['totalVerified'] = isTotalVerified(merged, ocrText);
+      } else {
+        merged['totalAmount'] = null;
+        merged['totalSource'] = 'none';
+        merged['totalVerified'] = false;
+      }
+      merged['computed'] = false;
+      merged['checkTotal'] = !(merged['totalVerified'] as bool);
+
+      final aiItemsRaw = aiRaw['items'] ?? aiRaw['line_items'];
+      final aiItems = _normalizeGeminiItems(aiItemsRaw);
+      final localItems = (local['line_items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      final localHasMissingItem = localItems.any(
+        (it) => it['needsCheck'] == true || ((it['amount'] as num?)?.toDouble() ?? 0.0) <= 0,
+      );
+      if (aiItems.isNotEmpty && (localItems.isEmpty || localHasMissingItem)) {
+        merged['line_items'] = aiItems;
+      }
+
+      if ((merged['purchaseDate'] == null || (merged['purchaseDate'] as String).isEmpty) &&
+          aiRaw['date'] != null) {
+        merged['purchaseDate'] = aiRaw['date'];
+        _resolveDate(merged, ocrText);
+      }
+      _checkTotalsMatch(merged);
+      return merged;
+    } catch (e) {
+      debugPrint('Cloud Function call failed: $e. Keeping ML Kit result.');
+      final msg = e.toString();
+      local['cloudError'] = msg.contains(DailyGeminiLimit.limitReachedMessage)
+          ? DailyGeminiLimit.limitReachedMessage
+          : msg;
+      local['checkTotal'] = true;
+      return local;
+    }
   }
 
   Map<String, dynamic> _parseOcrTextLocally(String text, {RecognizedText? recognizedText}) {

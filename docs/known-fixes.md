@@ -13,6 +13,14 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-11] `scan_receipt_screen.dart` & `ocr_service.dart` — unified 1600px long-side grayscale contrast JPEG-85 preprocessing for ML Kit and Gemini, plus glare detection and specific retake hints.
+- [2026-12-11] `cloud_functions_service.dart` & `receipt_controller.dart` — implemented ML Kit-first cascade that skips Gemini when total and items are verified, with SHA-256 cache and no computed totals.
+- [2026-12-11] `genKit/src/flows/verifiedReceipt.flow.ts` & `cloud_functions_service.dart` — restricted Gemini output to 6 receipt fields with `maxOutputTokens: 600`, thinking disabled, 20s timeout, and 1600px/500KB image rejection.
+- [2026-12-11] `genKit/src/functions/parseReceiptWithGemini.ts`, `main.dart`, & `pubspec.yaml` — added 30/day per-user Gemini limit, Firebase App Check enforcement, and `GEMINI_API_KEY` secret binding.
+- [2026-12-11] `receipt_preview_screen.dart` & `line_item_model.dart` — added `"Read on device"`/`"Read by Gemini"` and `"Check"` labels per total/item, and allowed saving missing totals as `"needs review"`.
+- [2026-12-11] `test/scan_and_parser_test.dart` — added unit tests for cascade gating, real 817.00 bill items, glare hint, and 31st-call daily limit message.
+- [2026-12-11] `app_constants.dart`, `scan_receipt_screen.dart`, `receipt_preview_screen.dart`, `cloud_functions_service.dart` — removed temporary `kScanDebugOverlay` (`TODO-remove-before-merge`).
+
 - [2026-12-10] `test/scan_and_parser_test.dart` — added unit test for `amount_in_words` mismatch flagging `total`.
 - [2026-12-10] `cloud_functions_service.dart` & `receipt_preview_screen.dart` — set 20s Gemini timeout, `"Read by Gemini"` / `"Read on this device"` banner, and `amountInWordsToNumber` check.
 - [2026-12-10] `genKit/src/` — aligned default model to `googleai/gemini-2.5-flash-lite` and extended `receipt.schema.ts` with `bill_type`, `tax_total`, `round_off`, `amount_in_words`, `warranty_months`, and `confidence`.

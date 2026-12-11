@@ -3,6 +3,7 @@ import cors from 'cors';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import { parseReceiptFlow } from './flows/receiptParser.flow.js';
+export { parseReceiptWithGemini } from './functions/parseReceiptWithGemini.js';
 
 dotenv.config();
 

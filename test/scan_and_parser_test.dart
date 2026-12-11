@@ -141,11 +141,23 @@ Net Amount 817.00
       final service = CloudFunctionsService();
       final local = await service.parseReceiptText(bill, isFirebaseAvailable: false);
       expect(local['totalAmount'], equals(817.00));
-      expect(local['totalSource'], equals('net'));
+      expect(local['totalSource'], equals('device'));
+      expect(local['totalVerified'], isTrue);
       expect(local['tax'], equals(38.92));
       expect(local['invoiceNumber'], equals('54452'));
       expect(local['purchaseDate'], equals('2018-03-03'));
       expect(local['totalsMismatch'], isFalse);
+
+      final items = (local['line_items'] as List).cast<Map<String, dynamic>>();
+      expect(items.length, equals(4));
+      expect(items[0]['name'], equals('DHE SPECIAL SHARBATH'));
+      expect(items[0]['amount'], equals(60.00));
+      expect(items[1]['name'], equals('PACKAGE DRINKING WATER'));
+      expect(items[1]['amount'], equals(18.50));
+      expect(items[2]['name'], equals('SPLENDOUR THALI'));
+      expect(items[2]['amount'], equals(500.00));
+      expect(items[3]['name'], equals('SQUID ULARTHIYATHU'));
+      expect(items[3]['amount'], equals(200.00));
 
       final aiMap = <String, dynamic>{'source': 'gemini', 'totalAmount': 278.50};
       service.finalizeParsedResult(aiMap, bill);
@@ -352,6 +364,77 @@ Net Amount 817.00
       final blurMetrics = await OcrService.measureImageQuality(blurFile);
       expect(blurMetrics.variance, lessThan(sharpMetrics.variance));
       expect(blurMetrics.isReadable, isFalse);
+      expect(blurMetrics.failureHint, contains('move closer'));
+    });
+
+    test('glare image fails with reduce glare hint', () async {
+      final glare = img.Image(width: 200, height: 200);
+      img.fill(glare, color: img.ColorRgb8(255, 255, 255));
+      final file = File('${tempDir.path}/glare.png')..writeAsBytesSync(img.encodePng(glare));
+
+      final metrics = await OcrService.measureImageQuality(file);
+      expect(metrics.hasGlare, isTrue);
+      expect(metrics.isReadable, isFalse);
+      expect(metrics.failureHint, contains('reduce glare'));
+    });
+  });
+
+  group('Cascade & Daily Limit', () {
+    test('Gemini is NOT called when ML Kit verifies total and all items', () async {
+      const bill = '''
+1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00
+2 SPLENDOUR THALI 1.00 NOS 500.00 500.00
+Net Amount 560.00
+''';
+      int geminiCalls = 0;
+      final res = await CloudFunctionsService().parseReceiptText(
+        bill,
+        isFirebaseAvailable: true,
+        geminiCaller: (_, __) async {
+          geminiCalls++;
+          return {'total_amount': 560.00};
+        },
+      );
+      expect(geminiCalls, equals(0));
+      expect(res['totalAmount'], equals(560.00));
+      expect(res['totalVerified'], isTrue);
+    });
+
+    test('Gemini IS called when total is missing', () async {
+      const bill = '''
+1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00
+2 SPLENDOUR THALI 1.00 NOS 500.00 500.00
+''';
+      int geminiCalls = 0;
+      final res = await CloudFunctionsService().parseReceiptText(
+        bill,
+        isFirebaseAvailable: true,
+        geminiCaller: (_, __) async {
+          geminiCalls++;
+          return {
+            'total_amount': 560.00,
+            'items': [
+              {'name': 'DHE SPECIAL SHARBATH', 'amount': 60.00},
+              {'name': 'SPLENDOUR THALI', 'amount': 500.00},
+            ],
+          };
+        },
+      );
+      expect(geminiCalls, equals(1));
+      expect(res['totalAmount'], equals(560.00));
+      expect(res['totalSource'], equals('gemini'));
+    });
+
+    test('Daily limit: 31st call returns daily limit reached message', () {
+      final limit = DailyGeminiLimit();
+      final day = DateTime.utc(2026, 12, 11, 10, 0);
+      for (int i = 0; i < 30; i++) {
+        expect(limit.tryConsume('user_1', now: day), isNull);
+      }
+      expect(
+        limit.tryConsume('user_1', now: day),
+        equals('daily limit reached, use manual entry'),
+      );
     });
   });
 }

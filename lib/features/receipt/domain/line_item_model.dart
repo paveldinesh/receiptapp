@@ -8,12 +8,16 @@ class LineItemModel {
   final int quantity;
   final double rate; // unit price
   final double amount; // line total (qty × rate, may be overridden by user)
+  final String source; // 'device' or 'gemini'
+  final bool needsCheck;
 
   const LineItemModel({
     required this.name,
     required this.quantity,
     required this.rate,
     required this.amount,
+    this.source = 'device',
+    this.needsCheck = false,
   });
 
   LineItemModel copyWith({
@@ -21,12 +25,16 @@ class LineItemModel {
     int? quantity,
     double? rate,
     double? amount,
+    String? source,
+    bool? needsCheck,
   }) {
     return LineItemModel(
       name: name ?? this.name,
       quantity: quantity ?? this.quantity,
       rate: rate ?? this.rate,
       amount: amount ?? this.amount,
+      source: source ?? this.source,
+      needsCheck: needsCheck ?? this.needsCheck,
     );
   }
 
@@ -48,6 +56,8 @@ class LineItemModel {
       quantity: qty,
       rate: rate,
       amount: amount,
+      source: (m['source'] as String?) ?? 'device',
+      needsCheck: (m['needsCheck'] as bool?) ?? (amount <= 0),
     );
   }
 
@@ -56,11 +66,14 @@ class LineItemModel {
   factory LineItemModel.fromProductMap(Map<String, dynamic> m) {
     final qty = (m['quantity'] as num?)?.toInt() ?? 1;
     final price = (m['price'] as num?)?.toDouble() ?? 0.0;
+    final amount = price * qty;
     return LineItemModel(
       name: (m['name'] as String?)?.trim() ?? '',
       quantity: qty,
       rate: price,
-      amount: price * qty,
+      amount: amount,
+      source: (m['source'] as String?) ?? 'device',
+      needsCheck: (m['needsCheck'] as bool?) ?? (amount <= 0),
     );
   }
 }

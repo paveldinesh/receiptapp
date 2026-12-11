@@ -4,10 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../auth/data/auth_repository.dart';
-import '../../profile/presentation/settings_screen.dart';
 import '../data/receipt_repository.dart';
 import '../domain/receipt_model.dart';
 import '../domain/product_model.dart';
@@ -65,18 +63,6 @@ class PendingDraftStore {
   }
 }
 
-String? _encodeResizedBase64(String path) {
-  try {
-    final bytes = File(path).readAsBytesSync();
-    final decoded = img.decodeImage(bytes);
-    if (decoded == null) return null;
-    final resized = decoded.width > 1024 ? img.copyResize(decoded, width: 1024) : decoded;
-    return base64Encode(img.encodeJpg(resized, quality: 85));
-  } catch (_) {
-    return null;
-  }
-}
-
 enum ReceiptScanStage {
   idle,
   readingText,      // "Reading receipt..." (while ML Kit runs)
@@ -120,8 +106,10 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
     state = const AsyncValue.loading();
 
     try {
-      final fileBytes = await file.readAsBytes();
-      final imageHash = ReceiptImageCache.hashBytes(fileBytes);
+      // Preprocess once (1600px long side, grayscale, contrast, JPEG 85) for both ML Kit and Gemini.
+      final preparedFile = await OcrService.preprocessReceiptImage(file);
+      final preparedBytes = await preparedFile.readAsBytes();
+      final imageHash = ReceiptImageCache.hashBytes(preparedBytes);
       final cached = ReceiptImageCache.get(imageHash);
       if (cached != null) {
         if (myScanId == _scanCounter) {
@@ -132,7 +120,10 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
       }
 
       _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.readingText;
-      final recognizedText = await OcrService.recognizeReceiptText(file).timeout(
+      final recognizedText = await OcrService.recognizeReceiptText(
+        preparedFile,
+        skipPreprocess: true,
+      ).timeout(
         _mlKitTimeout,
         onTimeout: () => throw ReceiptProcessingException(
           'MLKIT_TIMEOUT',
@@ -149,17 +140,12 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
         );
       }
 
-      final useGemini = isFirebaseAvailable && _ref.read(geminiDoubleCheckProvider);
-      if (useGemini) {
-        _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.enhancingWithAi;
-      } else {
-        _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
-      }
+      _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
 
-      final imageBase64 = useGemini ? await compute(_encodeResizedBase64, file.path) : null;
+      final imageBase64 = isFirebaseAvailable ? base64Encode(preparedBytes) : null;
       final parsedData = await CloudFunctionsService().parseReceiptText(
         rawText,
-        isFirebaseAvailable: useGemini,
+        isFirebaseAvailable: isFirebaseAvailable,
         recognizedText: recognizedText,
         imageBase64: imageBase64,
       );

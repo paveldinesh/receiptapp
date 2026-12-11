@@ -6,6 +6,3 @@ class AppConstants {
   static const String mockUserId = 'sarah_kapur_mock_id';
   static const String defaultProfileImage = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80';
 }
-
-// TODO-remove-before-merge: temporary flag for tuning blur/luminance thresholds on device
-const bool kScanDebugOverlay = true;
