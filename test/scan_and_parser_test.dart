@@ -526,7 +526,7 @@ Net Amount 560.00
     });
 
     testWidgets('tapping thumbnail opens full-bill InteractiveViewer', (tester) async {
-      final tempDir = await Directory.systemTemp.createTemp('bill_viewer_test_');
+      final tempDir = Directory.systemTemp.createTempSync('bill_viewer_test_');
       try {
         final image = img.Image(width: 100, height: 150);
         img.fill(image, color: img.ColorRgb8(230, 230, 230));
@@ -558,8 +558,8 @@ Net Amount 560.00
         expect(find.byType(InteractiveViewer), findsOneWidget);
         expect(find.byKey(const Key('close-bill-viewer')), findsOneWidget);
       } finally {
-        if (await tempDir.exists()) {
-          await tempDir.delete(recursive: true);
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
         }
       }
     });
