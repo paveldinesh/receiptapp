@@ -141,7 +141,7 @@ Net Amount 817.00
       final service = CloudFunctionsService();
       final local = await service.parseReceiptText(bill, isFirebaseAvailable: false);
       expect(local['totalAmount'], equals(817.00));
-      expect(local['totalSource'], equals('device'));
+      expect(local['totalSource'], equals('net'));
       expect(local['totalVerified'], isTrue);
       expect(local['tax'], equals(38.92));
       expect(local['invoiceNumber'], equals('54452'));
