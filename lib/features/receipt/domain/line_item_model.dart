@@ -7,7 +7,7 @@ class LineItemModel {
   final String name;
   final int quantity;
   final double rate; // unit price
-  final double amount; // line total (qty × rate, may be overridden by user)
+  final double? amount; // line total (null when unreadable on bill)
   final String source; // 'device' or 'gemini'
   final bool needsCheck;
 
@@ -43,21 +43,21 @@ class LineItemModel {
   Map<String, dynamic> toProductMap() => {
         'name': name,
         'quantity': quantity,
-        'price': amount, // price stores the line-total in ProductModel
+        'price': amount ?? 0.0, // price stores the line-total in ProductModel
       };
 
   /// Build from a Gemini-returned [line_items] map entry.
   factory LineItemModel.fromGeminiMap(Map<String, dynamic> m) {
     final qty = (m['quantity'] as num?)?.toInt() ?? 1;
     final rate = (m['rate'] as num?)?.toDouble() ?? 0.0;
-    final amount = (m['amount'] as num?)?.toDouble() ?? (qty * rate);
+    final rawAmount = (m['amount'] as num?)?.toDouble();
     return LineItemModel(
       name: (m['name'] as String?)?.trim() ?? '',
       quantity: qty,
       rate: rate,
-      amount: amount,
+      amount: rawAmount,
       source: (m['source'] as String?) ?? 'device',
-      needsCheck: (m['needsCheck'] as bool?) ?? (amount <= 0),
+      needsCheck: (m['needsCheck'] as bool?) ?? (rawAmount == null || rawAmount <= 0),
     );
   }
 

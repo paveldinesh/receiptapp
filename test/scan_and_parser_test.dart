@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:receiptvault_flutter/core/constants/app_constants.dart';
 import 'package:receiptvault_flutter/core/services/cloud_functions_service.dart';
 import 'package:receiptvault_flutter/core/services/ocr_service.dart';
 import 'package:receiptvault_flutter/features/receipt/presentation/receipt_controller.dart';
+import 'package:receiptvault_flutter/features/receipt/presentation/receipt_preview_screen.dart';
 
 class _PickerGuard {
   bool isPicking = false;
@@ -380,7 +384,50 @@ Net Amount 817.00
   });
 
   group('Cascade & Daily Limit', () {
-    test('Gemini is NOT called when ML Kit verifies total and all items', () async {
+    test('With kGeminiOnly true, Gemini is called directly without ML Kit local parse', () async {
+      expect(kGeminiOnly, isTrue);
+      int geminiCalls = 0;
+      final res = await CloudFunctionsService().parseReceiptText(
+        '',
+        isFirebaseAvailable: true,
+        geminiCaller: (_, __) async {
+          geminiCalls++;
+          return {
+            'merchant': 'DHE PUTTU',
+            'bill_no': '54452',
+            'date': '2018-03-03',
+            'items': [
+              {'name': 'DHE SPECIAL SHARBATH', 'quantity': 1, 'rate': 60.00, 'amount': 60.00},
+              {'name': 'PACKAGE DRINKING WATER', 'quantity': 1, 'rate': 18.50, 'amount': 18.50},
+              {'name': 'SPLENDOUR THALI', 'quantity': 1, 'rate': 500.00, 'amount': 500.00},
+              {'name': 'SQUID ULARTHIYATHU', 'quantity': 1, 'rate': 200.00, 'amount': 200.00},
+            ],
+            'subtotal': 778.50,
+            'tax': 38.92,
+            'round_off': -0.42,
+            'total_amount': 817.00,
+            'amount_in_words': 'Eight Hundred Seventeen Only',
+            'items_printed_count': 4,
+          };
+        },
+      );
+      expect(geminiCalls, equals(1));
+      expect(res['source'], equals('gemini'));
+      expect(res['totalAmount'], equals(817.00));
+      expect(res['tax'], equals(38.92));
+      final items = (res['line_items'] as List).cast<Map<String, dynamic>>();
+      expect(items.length, equals(4));
+      expect(items[0]['name'], equals('DHE SPECIAL SHARBATH'));
+      expect(items[0]['amount'], equals(60.00));
+      expect(items[1]['name'], equals('PACKAGE DRINKING WATER'));
+      expect(items[1]['amount'], equals(18.50));
+      expect(items[2]['name'], equals('SPLENDOUR THALI'));
+      expect(items[2]['amount'], equals(500.00));
+      expect(items[3]['name'], equals('SQUID ULARTHIYATHU'));
+      expect(items[3]['amount'], equals(200.00));
+    });
+
+    test('Gemini is NOT called when geminiOnly is false and ML Kit verifies total and all items', () async {
       const bill = '''
 1 DHE SPECIAL SHARBATH 1.00 NOS 60.00 60.00
 2 SPLENDOUR THALI 1.00 NOS 500.00 500.00
@@ -390,6 +437,7 @@ Net Amount 560.00
       final res = await CloudFunctionsService().parseReceiptText(
         bill,
         isFirebaseAvailable: true,
+        geminiOnly: false,
         geminiCaller: (_, __) async {
           geminiCalls++;
           return {'total_amount': 560.00};
@@ -409,6 +457,7 @@ Net Amount 560.00
       final res = await CloudFunctionsService().parseReceiptText(
         bill,
         isFirebaseAvailable: true,
+        geminiOnly: false,
         geminiCaller: (_, __) async {
           geminiCalls++;
           return {
@@ -425,16 +474,86 @@ Net Amount 560.00
       expect(res['totalSource'], equals('gemini'));
     });
 
-    test('Daily limit: 31st call returns daily limit reached message', () {
+    test('Daily limit: 101st call returns daily limit reached message', () {
       final limit = DailyGeminiLimit();
       final day = DateTime.utc(2026, 12, 11, 10, 0);
-      for (int i = 0; i < 30; i++) {
+      for (int i = 0; i < DailyGeminiLimit.maxCallsPerDay; i++) {
         expect(limit.tryConsume('user_1', now: day), isNull);
       }
       expect(
         limit.tryConsume('user_1', now: day),
         equals('daily limit reached, use manual entry'),
       );
+    });
+  });
+
+  group('ReceiptPreviewScreen widget tests', () {
+    testWidgets('null total_amount shows "Total not in photo" and leaves field empty, tax is shown', (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: ReceiptPreviewScreen(
+              parsedData: {
+                'source': 'gemini',
+                'parseDurationMs': 850,
+                'merchant': 'DHE PUTTU',
+                'totalAmount': null,
+                'tax': 38.92,
+                'line_items': [
+                  {'name': 'DHE SPECIAL SHARBATH', 'quantity': 1, 'rate': 60.00, 'amount': 60.00},
+                ],
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Total not in photo'), findsOneWidget);
+      final totalField = tester.widget<TextFormField>(find.byKey(const Key('total-amount-field')));
+      expect(totalField.controller?.text, isEmpty);
+
+      expect(find.text('Tax (CGST+SGST)'), findsOneWidget);
+      final taxField = tester.widget<TextFormField>(find.byKey(const Key('tax-field')));
+      expect(taxField.controller?.text, equals('38.92'));
+      expect(find.textContaining('Read by Gemini'), findsOneWidget);
+    });
+
+    testWidgets('tapping thumbnail opens full-bill InteractiveViewer', (tester) async {
+      final tempDir = await Directory.systemTemp.createTemp('bill_viewer_test_');
+      try {
+        final image = img.Image(width: 100, height: 150);
+        img.fill(image, color: img.ColorRgb8(230, 230, 230));
+        final file = File('${tempDir.path}/bill.png')..writeAsBytesSync(img.encodePng(image));
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: ReceiptPreviewScreen(
+                imagePath: file.path,
+                parsedData: const {
+                  'source': 'gemini',
+                  'merchant': 'DHE PUTTU',
+                  'totalAmount': 817.00,
+                  'tax': 38.92,
+                  'line_items': <Map<String, dynamic>>[],
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('bill-thumbnail')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        expect(find.byKey(const Key('close-bill-viewer')), findsOneWidget);
+      } finally {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
     });
   });
 }

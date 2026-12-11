@@ -1,4 +1,4 @@
-export const DAILY_GEMINI_LIMIT = 30;
+export const DAILY_GEMINI_LIMIT = 100;
 export const DAILY_LIMIT_ERROR_MESSAGE = 'daily limit reached, use manual entry';
 
 const dailyUsageCounts = new Map<string, number>();

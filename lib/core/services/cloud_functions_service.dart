@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import '../constants/app_constants.dart';
 
-/// Tracks per-user daily Gemini call counts (max 30/day).
+/// Tracks per-user daily Gemini call counts (max 100/day while testing).
 class DailyGeminiLimit {
-  static const int maxCallsPerDay = 30;
+  static const int maxCallsPerDay = kDailyGeminiLimit;
   static const String limitReachedMessage = 'daily limit reached, use manual entry';
 
   final Map<String, int> _counts = {};
@@ -580,13 +581,16 @@ class CloudFunctionsService {
       final m = Map<String, dynamic>.from(entry);
       final name = (m['name'] as String?)?.trim() ?? '';
       if (name.isEmpty) continue;
-      final amt = (m['amount'] as num?)?.toDouble();
-      final missing = amt == null || amt <= 0;
+      final rawAmt = (m['amount'] as num?)?.toDouble();
+      final missing = rawAmt == null || rawAmt <= 0;
+      final qtyNum = m['quantity'] as num?;
+      final qty = qtyNum != null ? qtyNum.round() : 1;
+      final rate = (m['rate'] as num?)?.toDouble() ?? (rawAmt ?? 0.0);
       out.add({
         'name': name,
-        'quantity': (m['quantity'] as num?)?.toInt() ?? 1,
-        'rate': (m['rate'] as num?)?.toDouble() ?? (amt ?? 0.0),
-        'amount': amt ?? 0.0,
+        'quantity': qty > 0 ? qty : 1,
+        'rate': rate,
+        'amount': rawAmt,
         'needsCheck': missing,
         'source': 'gemini',
       });
@@ -594,15 +598,109 @@ class CloudFunctionsService {
     return out;
   }
 
+  Map<String, dynamic> _mapGeminiOnlyResult(
+    Map<String, dynamic> aiRaw,
+    String ocrText,
+    int elapsedMs,
+  ) {
+    final aiTotalNum = (aiRaw['total_amount'] ?? aiRaw['totalAmount'] ?? aiRaw['total']) as num?;
+    final aiTotal = (aiTotalNum != null && aiTotalNum.toDouble() > 0) ? aiTotalNum.toDouble() : null;
+    final items = _normalizeGeminiItems(aiRaw['items'] ?? aiRaw['line_items']);
+    final tax = (aiRaw['tax'] as num?)?.toDouble();
+    final subtotal = (aiRaw['subtotal'] as num?)?.toDouble();
+    final roundOff = (aiRaw['round_off'] ?? aiRaw['roundOff']) as num?;
+    final printedCount = (aiRaw['items_printed_count'] as num?)?.toInt();
+
+    final mapped = <String, dynamic>{
+      'source': 'gemini',
+      'parseDurationMs': elapsedMs,
+      'merchant': (aiRaw['merchant'] as String?)?.trim() ?? '',
+      'invoiceNumber': (aiRaw['bill_no'] ?? aiRaw['invoiceNumber'] ?? '') as String,
+      'purchaseDate': aiRaw['date'] as String?,
+      'subtotal': subtotal,
+      'tax': tax,
+      'roundOff': roundOff?.toDouble(),
+      'totalAmount': aiTotal,
+      'totalSource': aiTotal != null ? 'gemini' : 'none',
+      'totalVerified': aiTotal != null,
+      'computed': false,
+      'checkTotal': aiTotal == null,
+      'amount_in_words': aiRaw['amount_in_words'],
+      'items_printed_count': printedCount,
+      'line_items': items,
+      'category': aiRaw['category'] ?? 'Other',
+      'paymentMethod': aiRaw['paymentMethod'] ?? 'UPI',
+      'currency': '₹',
+    };
+
+    if (mapped['purchaseDate'] != null) {
+      _resolveDate(mapped, ocrText);
+    }
+
+    if (aiTotal != null) {
+      _checkTotalsMatch(mapped);
+    }
+    if (printedCount != null && items.isNotEmpty && printedCount != items.length) {
+      mapped['totalsMismatch'] = true;
+    }
+    return mapped;
+  }
+
   Future<Map<String, dynamic>> parseReceiptText(
     String ocrText, {
     bool isFirebaseAvailable = false,
+    bool geminiOnly = kGeminiOnly,
     RecognizedText? recognizedText,
     String? imageBase64,
     int? imageLongSide,
     Future<Map<String, dynamic>> Function(String ocrText, String? imageBase64)?
         geminiCaller,
   }) async {
+    if (geminiOnly && isFirebaseAvailable) {
+      if (imageLongSide != null && imageLongSide > maxImageLongSide) {
+        final fallback = ocrText.trim().isNotEmpty
+            ? _parseOcrTextLocally(ocrText, recognizedText: recognizedText)
+            : <String, dynamic>{'source': 'device', 'line_items': <Map<String, dynamic>>[]};
+        fallback['cloudError'] = 'Image exceeds 1600px limit';
+        fallback['checkTotal'] = true;
+        return fallback;
+      }
+
+      try {
+        final sw = Stopwatch()..start();
+        final aiRaw = await (geminiCaller != null
+                ? geminiCaller(ocrText, imageBase64)
+                : _callParseReceiptWithGemini(ocrText, imageBase64))
+            .timeout(const Duration(seconds: 20));
+        sw.stop();
+        return _mapGeminiOnlyResult(aiRaw, ocrText, sw.elapsedMilliseconds);
+      } catch (e) {
+        debugPrint('Gemini-only call failed: $e. Falling back to ML Kit.');
+        final msg = e.toString();
+        final errStr = msg.contains(DailyGeminiLimit.limitReachedMessage)
+            ? DailyGeminiLimit.limitReachedMessage
+            : msg;
+        if (ocrText.trim().isNotEmpty) {
+          final local = _parseOcrTextLocally(ocrText, recognizedText: recognizedText);
+          local['source'] = 'device';
+          local['cloudError'] = errStr;
+          local['totalVerified'] = isTotalVerified(local, ocrText);
+          local['checkTotal'] = !(local['totalVerified'] as bool);
+          return local;
+        }
+        return {
+          'source': 'device',
+          'cloudError': errStr,
+          'totalAmount': null,
+          'totalSource': 'none',
+          'totalVerified': false,
+          'computed': false,
+          'checkTotal': true,
+          'line_items': <Map<String, dynamic>>[],
+        };
+      }
+    }
+
     // Step 1: ML Kit on the phone (free).
     final local = _parseOcrTextLocally(ocrText, recognizedText: recognizedText);
     local['totalVerified'] = isTotalVerified(local, ocrText);

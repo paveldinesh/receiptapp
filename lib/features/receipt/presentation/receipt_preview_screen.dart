@@ -51,7 +51,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
   bool _dateLooksWrong = false;
   String? _cloudError;
   String? _parseSource;
-  String? _totalSource;
+  int? _parseDurationMs;
   bool _totalVerified = false;
   bool _checkTotal = false;
   
@@ -128,7 +128,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
       _merchantKey = data['merchantKey'] as String?;
       _cloudError = data['cloudError'] as String?;
       _parseSource = data['source'] as String?;
-      _totalSource = data['totalSource'] as String?;
+      _parseDurationMs = (data['parseDurationMs'] as num?)?.toInt();
       _totalVerified = data['totalVerified'] == true;
       _checkTotal = data['checkTotal'] == true;
       final double? rawTotal = (data['totalAmount'] as num?)?.toDouble();
@@ -285,7 +285,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
     final nameCtrl = TextEditingController(text: item.name);
     final qtyCtrl = TextEditingController(text: item.quantity.toString());
     final rateCtrl = TextEditingController(text: item.rate > 0 ? item.rate.toStringAsFixed(2) : '');
-    final amountCtrl = TextEditingController(text: item.amount > 0 ? item.amount.toStringAsFixed(2) : '');
+    final amountCtrl = TextEditingController(text: (item.amount != null && item.amount! > 0) ? item.amount!.toStringAsFixed(2) : '');
 
     // Auto-recalculate amount when qty or rate change
     void recalc() {
@@ -638,9 +638,8 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
             // Item rows (up to displayCount)
             ...List.generate(displayCount, (idx) {
               final item = _lineItems[idx];
-              final amountStr = item.amount > 0
-                  ? '₹${item.amount.toStringAsFixed(2)}'
-                  : '—';
+              final hasAmt = item.amount != null && item.amount! > 0;
+              final amountStr = hasAmt ? '₹${item.amount!.toStringAsFixed(2)}' : '—';
               final qtyRateStr = '${item.quantity} × ₹${item.rate.toStringAsFixed(2)}';
 
               return InkWell(
@@ -649,55 +648,43 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(spaceMd, 6, spaceSm, 6),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
                       Expanded(
-                        flex: 5,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.name.isNotEmpty ? item.name : 'Unnamed item',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: item.name.isNotEmpty ? textPrimary : textSec,
-                                    fontStyle: item.name.isEmpty ? FontStyle.italic : null),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
-                            Text(
-                              item.source == 'gemini' ? 'Read by Gemini' : 'Read on device',
-                              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    fontSize: 10,
-                                    color: textSec)),
-                          ],
-                        )),
-                      Expanded(
-                        flex: 3,
                         child: Text(
-                          qtyRateStr,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: textSec))),
-                      Expanded(
-                        flex: 2,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              amountStr,
-                              textAlign: TextAlign.right,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: textPrimary)),
-                            if (item.needsCheck || item.amount <= 0)
-                              const Text(
-                                'Check',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.warning,
-                                ),
+                          item.name.isNotEmpty ? item.name : 'Unnamed item',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: item.name.isNotEmpty ? textPrimary : textSec,
+                                fontStyle: item.name.isEmpty ? FontStyle.italic : null,
                               ),
-                          ],
-                        )),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                       const SizedBox(width: 8),
+                      Text(
+                        qtyRateStr,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: textSec),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        amountStr,
+                        textAlign: TextAlign.right,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary,
+                            ),
+                      ),
+                      if (item.amount == null || item.needsCheck) ...[
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: AppColors.warning,
+                        ),
+                      ],
+                      const SizedBox(width: 4),
                       // Delete button
                       SizedBox(
                         width: 40,
@@ -706,10 +693,35 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                           padding: EdgeInsets.zero,
                           iconSize: 18,
                           icon: const Icon(Icons.close_rounded, color: AppColors.error),
-                          onPressed: () => _removeLineItem(idx))),
-                    ])),
+                          onPressed: () => _removeLineItem(idx),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               );
             }),
+
+            // ── Row-level warning note if items mismatch ────────────────
+            if (_totalsMismatch)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(spaceMd, spaceXs, spaceMd, spaceSm),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.warning),
+                    const SizedBox(width: spaceXs),
+                    Expanded(
+                      child: Text(
+                        'Some items may be missing. Check the list against the bill.',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: AppColors.warning,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             // ── "Show more" pill ─────────────────────────────────────────
             if (!_itemsExpanded && hiddenCount > 0)
@@ -741,6 +753,57 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
         ]));
   }
 
+  void _openFullBillViewer(int initialIndex) {
+    if (_allImagePaths.isEmpty) return;
+    final pageController = PageController(initialPage: initialIndex);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            leading: IconButton(
+              key: const Key('close-bill-viewer'),
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+            title: Text(
+              _allImagePaths.length > 1
+                  ? 'Bill (${initialIndex + 1}/${_allImagePaths.length})'
+                  : 'Full Bill',
+            ),
+          ),
+          body: _allImagePaths.length == 1
+              ? InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 5.0,
+                  child: Center(
+                    child: Image.file(
+                      File(_allImagePaths.first),
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                )
+              : PageView.builder(
+                  controller: pageController,
+                  itemCount: _allImagePaths.length,
+                  itemBuilder: (_, idx) => InteractiveViewer(
+                    minScale: 0.5,
+                    maxScale: 5.0,
+                    child: Center(
+                      child: Image.file(
+                        File(_allImagePaths[idx]),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    ).then((_) => pageController.dispose());
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(receiptControllerProvider);
@@ -761,7 +824,7 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: authState.isLoading ? null : _save,
-              child: const Text('Save Receipt'),
+              child: const Text('Save receipt'),
             ),
           ),
         ),
@@ -783,14 +846,56 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                   // ── Receipt image(s) ─────────────────────────────────────
                   if (_allImagePaths.isNotEmpty) ...[
                     if (_allImagePaths.length == 1)
-                      Container(
-                        width: double.infinity,
-                        height: 180,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          image: DecorationImage(
-                            image: FileImage(File(_allImagePaths.first)),
-                            fit: BoxFit.cover)))
+                      GestureDetector(
+                        key: const Key('bill-thumbnail'),
+                        onTap: () => _openFullBillViewer(0),
+                        child: Container(
+                          width: double.infinity,
+                          height: 160,
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.surfaceDark : AppColors.surfaceVariantLight,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isDark ? AppColors.outlineDark : AppColors.outlineLight,
+                            ),
+                          ),
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(15),
+                                  child: Image.file(
+                                    File(_allImagePaths.first),
+                                    fit: BoxFit.contain,
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                right: 8,
+                                bottom: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.zoom_in_rounded, color: Colors.white, size: 14),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'View full bill',
+                                        style: TextStyle(color: Colors.white, fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
                     else
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -805,34 +910,75 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                             ]),
                           const SizedBox(height: spaceSm),
                           SizedBox(
-                            height: 180,
+                            height: 160,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: _allImagePaths.length,
                               separatorBuilder: (_, __) => const SizedBox(width: spaceSm),
                               itemBuilder: (context, idx) {
-                                return Stack(
-                                  children: [
-                                    Container(
-                                      width: 130,
-                                      height: 180,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: AppColors.outlineLight),
-                                        image: DecorationImage(
-                                          image: FileImage(File(_allImagePaths[idx])),
-                                          fit: BoxFit.cover))),
-                                    Positioned(
-                                      top: 8,
-                                      left: 8,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
-                                        child: Text('P${idx + 1}', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)))),
-                                  ]);
+                                return GestureDetector(
+                                  key: idx == 0 ? const Key('bill-thumbnail') : null,
+                                  onTap: () => _openFullBillViewer(idx),
+                                  child: Stack(
+                                    children: [
+                                      Container(
+                                        width: 120,
+                                        height: 160,
+                                        decoration: BoxDecoration(
+                                          color: isDark ? AppColors.surfaceDark : AppColors.surfaceVariantLight,
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(color: AppColors.outlineLight),
+                                        ),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(13),
+                                          child: Image.file(
+                                            File(_allImagePaths[idx]),
+                                            fit: BoxFit.contain,
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        left: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                                          child: Text('P${idx + 1}', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)))),
+                                    ]),
+                                );
                               })),
                         ]),
-                    const SizedBox(height: spaceMd),
+                    const SizedBox(height: spaceSm),
+                  ],
+
+                  // ── Status line under the photo ──────────────────────────
+                  if (_hasAppliedParsedData) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: spaceMd),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _parseSource == 'gemini' ? Icons.auto_awesome : Icons.smartphone_rounded,
+                            size: 14,
+                            color: _parseSource == 'gemini'
+                                ? AppColors.primary
+                                : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _parseSource == 'gemini'
+                                ? (_parseDurationMs != null
+                                    ? 'Read by Gemini · ${(_parseDurationMs! / 1000).toStringAsFixed(1)}s'
+                                    : 'Read by Gemini')
+                                : 'Read on device',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
 
                   // ── Cloud Function error banner ──────────────────────────
@@ -863,30 +1009,25 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                     const SizedBox(height: spaceMd),
                   ],
 
-                  // ── AI-parsed banner ─────────────────────────────────────
-                  if (_hasAppliedParsedData) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2))),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.auto_awesome, color: AppColors.primary, size: 18),
-                          const SizedBox(width: spaceSm),
-                          Expanded(
-                            child: Text(
-                              _parseSource == 'gemini'
-                                  ? 'Read by Gemini'
-                                  : 'Read on device',
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold))),
-                        ])),
-                    const SizedBox(height: spaceMd),
-                  ],
-
                   // ── Items section (ALWAYS shown, position fixed) ──────────
                   _buildItemsSection(isDark),
+                  const SizedBox(height: spaceMd),
+
+                  // ── Tax (CGST+SGST) row under items ──────────────────────
+                  Text(
+                    'Tax (CGST+SGST)',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
+                        ),
+                  ),
+                  const SizedBox(height: spaceSm),
+                  TextFormField(
+                    key: const Key('tax-field'),
+                    controller: _taxController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(hintText: '0.00', prefixText: '₹'),
+                  ),
                   const SizedBox(height: spaceMd),
 
                   // ── Merchant Name ─────────────────────────────────────────
@@ -911,123 +1052,84 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
                   ],
                   const SizedBox(height: spaceMd),
 
+                  // ── Total Amount (aligned full-width) ─────────────────────
                   Row(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    'Total Amount (₹)',
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
-                                        ),
-                                  ),
-                                ),
-                                if (_hasAppliedParsedData && !_totalMissing) ...[
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    _totalSource == 'gemini' ? 'Read by Gemini' : 'Read on device',
-                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                          fontSize: 10,
-                                          color: AppColors.primary,
-                                        ),
-                                  ),
-                                ],
-                                if (_hasAppliedParsedData && (_totalMissing || !_totalVerified || _checkTotal)) ...[
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    (_checkTotal && _cloudError != null) ? 'Check total' : 'Check',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.warning,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: spaceSm),
-                            TextFormField(
-                              controller: _amountController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: InputDecoration(
-                                hintText: '0.00',
-                                helperText: _totalMissing
-                                    ? 'Receipt total not found — will save as needs review, or type the total.'
-                                    : (_totalsMismatch
-                                        ? 'Some items may be missing. Check the list against the bill.'
-                                        : null),
-                                helperMaxLines: 2,
-                                helperStyle: const TextStyle(color: AppColors.warning),
+                      Flexible(
+                        child: Text(
+                          'Total Amount (₹)',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
                               ),
-                              validator: (val) {
-                                if (val != null && val.trim().isNotEmpty && double.tryParse(val.trim()) == null) {
-                                  return 'Invalid amount';
-                                }
-                                return null;
-                              }),
-                            if (_totalMissing)
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: TextButton.icon(
-                                  onPressed: () => context.push('/scan'),
-                                  icon: const Icon(Icons.document_scanner_outlined, size: 16),
-                                  label: const Text('Scan bottom of bill'),
-                                ),
-                              ),
-                          ])),
-                      const SizedBox(width: spaceMd),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Tax Included (₹)', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
-                            const SizedBox(height: spaceSm),
-                            TextFormField(
-                              controller: _taxController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: const InputDecoration(hintText: '0.00')),
-                          ])),
-                    ]),
+                        ),
+                      ),
+                      if (_hasAppliedParsedData && (_totalMissing || !_totalVerified || _checkTotal)) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          (_checkTotal && _cloudError != null) ? 'Check total' : 'Check',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: spaceSm),
+                  TextFormField(
+                    key: const Key('total-amount-field'),
+                    controller: _amountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      hintText: _totalMissing
+                          ? 'Total not in photo, scan the bottom of the bill'
+                          : '0.00',
+                      hintStyle: _totalMissing
+                          ? const TextStyle(color: AppColors.warning, fontSize: 13)
+                          : null,
+                    ),
+                    validator: (val) {
+                      if (val != null && val.trim().isNotEmpty && double.tryParse(val.trim()) == null) {
+                        return 'Invalid amount';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (_totalMissing)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => context.push('/scan'),
+                        icon: const Icon(Icons.document_scanner_outlined, size: 16),
+                        label: const Text('Scan bottom of bill'),
+                      ),
+                    ),
                   const SizedBox(height: spaceMd),
 
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Purchase Date', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
-                            const SizedBox(height: spaceSm),
-                            TextFormField(
-                              controller: _dateController,
-                              readOnly: true,
-                              onTap: _selectDate,
-                              decoration: InputDecoration(
-                                hintText: 'Select date',
-                                helperText: _dateLooksWrong
-                                    ? 'Date looks wrong, please check'
-                                    : (_dateMissing ? 'Date not found, please check' : null),
-                                helperStyle: const TextStyle(color: AppColors.warning),
-                                suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18))),
-                          ])),
-                      const SizedBox(width: spaceMd),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Invoice Number', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
-                            const SizedBox(height: spaceSm),
-                            TextFormField(
-                              controller: _invoiceController,
-                              decoration: const InputDecoration(hintText: 'INV-XXXX')),
-                          ])),
-                    ]),
+                  // ── Purchase Date (aligned full-width) ────────────────────
+                  Text('Purchase Date', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
+                  const SizedBox(height: spaceSm),
+                  TextFormField(
+                    controller: _dateController,
+                    readOnly: true,
+                    onTap: _selectDate,
+                    decoration: InputDecoration(
+                      hintText: 'Select date',
+                      helperText: _dateLooksWrong
+                          ? 'Date looks wrong, please check'
+                          : (_dateMissing ? 'Date not found, please check' : null),
+                      helperStyle: const TextStyle(color: AppColors.warning),
+                      suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18))),
+                  const SizedBox(height: spaceMd),
+
+                  // ── Invoice Number (aligned full-width) ───────────────────
+                  Text('Invoice Number', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),
+                  const SizedBox(height: spaceSm),
+                  TextFormField(
+                    controller: _invoiceController,
+                    decoration: const InputDecoration(hintText: 'INV-XXXX')),
                   const SizedBox(height: spaceLg),
 
                   Text('Category', style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight)),

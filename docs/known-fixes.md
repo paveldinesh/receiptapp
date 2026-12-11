@@ -13,6 +13,14 @@ Format: `[YYYY-MM-DD] Screen/component — what was wrong → what was fixed`
 
 ## Resolved
 
+- [2026-12-11] `app_constants.dart`, `cloud_functions_service.dart`, & `receipt_controller.dart` — added `kGeminiOnly = true` to send every scan directly to Gemini with ML Kit offline/failure fallback, SHA-256 cache, and 100/day testing limit.
+- [2026-12-11] `genKit/src/flows/verifiedReceipt.flow.ts`, `receipt.schema.ts`, & `genkit.config.ts` — aligned `googleai/gemini-2.5-flash-lite` (`maxOutputTokens: 800`, thinking off) and updated schema/prompt to extract printed fields with `null` for missing values.
+- [2026-12-11] `receipt_preview_screen.dart` — added `"Tax (CGST+SGST)"` as its own full-width field under items without computing from items.
+- [2026-12-11] `receipt_preview_screen.dart` & `line_item_model.dart` — replaced parse chips with a single `"Read by Gemini"` + duration status line, aligned fields, row-level item warnings, `"Total not in photo, scan the bottom of the bill"`, and fixed `"Save receipt"` button.
+- [2026-12-11] `receipt_preview_screen.dart` — made the uncropped top thumbnail tappable to open a full-resolution `InteractiveViewer` bill viewer with close button.
+- [2026-12-11] `scan_receipt_screen.dart` — removed overlapping preview controls, placed Gallery/Capture/Done in one equal-spaced bottom row, and moved status/blur/glare hints above the bottom row.
+- [2026-12-11] `test/scan_and_parser_test.dart` — added tests for `kGeminiOnly`, null total prompt, tax field, `InteractiveViewer` thumbnail tap, and the 817.00 real bill.
+
 - [2026-12-11] `scan_receipt_screen.dart` & `ocr_service.dart` — unified 1600px long-side grayscale contrast JPEG-85 preprocessing for ML Kit and Gemini, plus glare detection and specific retake hints.
 - [2026-12-11] `cloud_functions_service.dart` & `receipt_controller.dart` — implemented ML Kit-first cascade that skips Gemini when total and items are verified, with SHA-256 cache and no computed totals.
 - [2026-12-11] `genKit/src/flows/verifiedReceipt.flow.ts` & `cloud_functions_service.dart` — restricted Gemini output to 6 receipt fields with `maxOutputTokens: 600`, thinking disabled, 20s timeout, and 1600px/500KB image rejection.

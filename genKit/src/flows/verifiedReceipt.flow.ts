@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ai } from '../genkit.config';
+import { VerifiedReceiptOutputSchema } from '../schemas/receipt.schema';
 
 export const MAX_IMAGE_BYTES = 500 * 1024;
 export const MAX_IMAGE_LONG_SIDE = 1600;
@@ -46,28 +47,10 @@ export function validateReceiptImage(imageBase64: string): void {
 
 export const VerifiedReceiptInputSchema = z.object({
   imageBase64: z.string().describe('Base64 encoded JPEG of receipt, max 1600px long side and 500KB'),
-  ocrText: z.string().describe('Draft OCR text from on-device recognition'),
+  ocrText: z.string().optional().default('').describe('Optional OCR text'),
 });
 
-export const VerifiedReceiptOutputSchema = z.object({
-  bill_type: z.string().nullable(),
-  total_amount: z.number().nullable(),
-  amount_in_words: z.string().nullable(),
-  items: z.array(
-    z.object({
-      name: z.string(),
-      amount: z.number().nullable(),
-    }),
-  ),
-  date: z.string().nullable().describe('YYYY-MM-DD or null'),
-  confidence: z.object({
-    bill_type: z.number().min(0).max(1),
-    total_amount: z.number().min(0).max(1),
-    amount_in_words: z.number().min(0).max(1),
-    items: z.number().min(0).max(1),
-    date: z.number().min(0).max(1),
-  }),
-});
+export { VerifiedReceiptOutputSchema };
 
 export const verifiedReceiptFlow = ai.defineFlow(
   {
@@ -81,14 +64,14 @@ export const verifiedReceiptFlow = ai.defineFlow(
     const { output } = await ai.generate({
       model: 'googleai/gemini-2.5-flash-lite',
       config: {
-        maxOutputTokens: 600,
+        maxOutputTokens: 800,
         thinkingConfig: { thinkingBudget: 0 },
       },
       prompt: [
         {
           text:
-            'Extract receipt fields. Copy values exactly as printed; use null if not visible. Dates are DD/MM/YYYY -> return YYYY-MM-DD. Return only bill_type, total_amount, amount_in_words, items [{name, amount}], date, and confidence (0-1) per field.\n\nOCR:\n' +
-            ocrText,
+            'Extract receipt fields. Copy every value exactly as printed. Do not calculate or guess. Use null when not visible. Include every item row, even if a value is unreadable (amount null). Dates are DD/MM/YYYY -> return YYYY-MM-DD or null. Return merchant, bill_no, date, items [{name, quantity, rate, amount}], subtotal, tax (sum of CGST, SGST, IGST, VAT, GST as printed, or null), round_off, total_amount (printed Net/Grand/Total, never computed), amount_in_words, and items_printed_count (from "Items / Qty" if printed, else null).' +
+            (ocrText ? `\n\nOCR:\n${ocrText}` : ''),
         },
         {
           media: {

@@ -118,48 +118,103 @@ class ReceiptController extends StateNotifier<AsyncValue<ReceiptModel?>> {
         return cached;
       }
 
-      _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.readingText;
-      final recognizedText = await OcrService.recognizeReceiptText(
-        preparedFile,
-        skipPreprocess: true,
-      ).timeout(
-        _mlKitTimeout,
-        onTimeout: () => throw ReceiptProcessingException(
-          'MLKIT_TIMEOUT',
-          'Text recognition took too long. Retake the photo with better lighting, or enter details manually.',
-        ),
-      );
-
-      final rawText = recognizedText.text;
-
-      if (rawText.trim().isEmpty) {
-        throw ReceiptProcessingException(
-          'EMPTY_OCR_TEXT',
-          'We could not read any text from this image. Enter the details manually instead.',
-        );
-      }
-
-      _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
-
       final imageBase64 = isFirebaseAvailable ? base64Encode(preparedBytes) : null;
-      final parsedData = await CloudFunctionsService().parseReceiptText(
-        rawText,
-        isFirebaseAvailable: isFirebaseAvailable,
-        recognizedText: recognizedText,
-        imageBase64: imageBase64,
-      );
+      Map<String, dynamic> parsedData;
+      String rawText = '';
 
-      final guess = MerchantExtractor.extract(recognizedText);
-      final remembered = await MerchantMemory.lookup(guess.key);
-      final gemini = parsedData['source'] == 'gemini' ? parsedData['merchant'] as String? : null;
-      parsedData['merchant'] = remembered ??
-          (gemini?.trim().isNotEmpty == true ? gemini : guess.name) ?? '';
-      parsedData['merchantCandidates'] = guess.candidates;
-      parsedData['merchantKey'] = guess.key;
+      if (kGeminiOnly && isFirebaseAvailable) {
+        _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.enhancingWithAi;
+        parsedData = await CloudFunctionsService().parseReceiptText(
+          '',
+          isFirebaseAvailable: true,
+          imageBase64: imageBase64,
+        );
 
-      // Transition to final details organization if we came from Gemini
-      if (isFirebaseAvailable) {
+        if (parsedData['source'] == 'gemini') {
+          _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
+          final geminiMerchant = (parsedData['merchant'] as String?)?.trim() ?? '';
+          if (geminiMerchant.isNotEmpty) {
+            final key = geminiMerchant.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+            final remembered = key.isNotEmpty ? await MerchantMemory.lookup(key) : null;
+            parsedData['merchant'] = remembered ?? geminiMerchant;
+            parsedData['merchantKey'] = key;
+          }
+          parsedData['merchantCandidates'] = <String>[];
+        } else {
+          // Gemini failed — fall back to ML Kit on-device OCR.
+          final cloudErr = parsedData['cloudError'];
+          _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.readingText;
+          final recognizedText = await OcrService.recognizeReceiptText(
+            preparedFile,
+            skipPreprocess: true,
+          ).timeout(
+            _mlKitTimeout,
+            onTimeout: () => throw ReceiptProcessingException(
+              'MLKIT_TIMEOUT',
+              'Text recognition took too long. Retake the photo with better lighting, or enter details manually.',
+            ),
+          );
+          rawText = recognizedText.text;
+          if (rawText.trim().isEmpty) {
+            throw ReceiptProcessingException(
+              'EMPTY_OCR_TEXT',
+              'We could not read any text from this image. Enter the details manually instead.',
+            );
+          }
+          _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
+          parsedData = await CloudFunctionsService().parseReceiptText(
+            rawText,
+            isFirebaseAvailable: false,
+            recognizedText: recognizedText,
+          );
+          parsedData['source'] = 'device';
+          if (cloudErr != null) {
+            parsedData['cloudError'] = cloudErr;
+          }
+          final guess = MerchantExtractor.extract(recognizedText);
+          final remembered = await MerchantMemory.lookup(guess.key);
+          parsedData['merchant'] = remembered ?? guess.name;
+          parsedData['merchantCandidates'] = guess.candidates;
+          parsedData['merchantKey'] = guess.key;
+        }
+      } else {
+        _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.readingText;
+        final recognizedText = await OcrService.recognizeReceiptText(
+          preparedFile,
+          skipPreprocess: true,
+        ).timeout(
+          _mlKitTimeout,
+          onTimeout: () => throw ReceiptProcessingException(
+            'MLKIT_TIMEOUT',
+            'Text recognition took too long. Retake the photo with better lighting, or enter details manually.',
+          ),
+        );
+
+        rawText = recognizedText.text;
+
+        if (rawText.trim().isEmpty) {
+          throw ReceiptProcessingException(
+            'EMPTY_OCR_TEXT',
+            'We could not read any text from this image. Enter the details manually instead.',
+          );
+        }
+
         _ref.read(receiptScanStageProvider.notifier).state = ReceiptScanStage.organizingDetails;
+
+        parsedData = await CloudFunctionsService().parseReceiptText(
+          rawText,
+          isFirebaseAvailable: isFirebaseAvailable,
+          recognizedText: recognizedText,
+          imageBase64: imageBase64,
+        );
+
+        final guess = MerchantExtractor.extract(recognizedText);
+        final remembered = await MerchantMemory.lookup(guess.key);
+        final gemini = parsedData['source'] == 'gemini' ? parsedData['merchant'] as String? : null;
+        parsedData['merchant'] = remembered ??
+            (gemini?.trim().isNotEmpty == true ? gemini : guess.name) ?? '';
+        parsedData['merchantCandidates'] = guess.candidates;
+        parsedData['merchantKey'] = guess.key;
       }
 
       parsedData['ocrText'] = rawText;

@@ -73,5 +73,26 @@ export const ReceiptInputSchema = z.object({
   ocrText: z.string().optional().describe('Raw OCR text if text extraction was pre-computed'),
 });
 
+export const VerifiedReceiptItemSchema = z.object({
+  name: z.string(),
+  quantity: z.number().nullable(),
+  rate: z.number().nullable(),
+  amount: z.number().nullable(),
+});
+
+export const VerifiedReceiptOutputSchema = z.object({
+  merchant: z.string().nullable(),
+  bill_no: z.string().nullable(),
+  date: z.string().nullable().describe('YYYY-MM-DD or null'),
+  items: z.array(VerifiedReceiptItemSchema),
+  subtotal: z.number().nullable(),
+  tax: z.number().nullable().describe('Sum of CGST, SGST, IGST, VAT, GST as printed, or null'),
+  round_off: z.number().nullable(),
+  total_amount: z.number().nullable().describe('Printed Net/Grand/Total, never computed'),
+  amount_in_words: z.string().nullable(),
+  items_printed_count: z.number().nullable().describe('From Items / Qty if printed, else null'),
+});
+
+export type VerifiedReceiptOutput = z.infer<typeof VerifiedReceiptOutputSchema>;
 export type ParsedReceipt = z.infer<typeof ParsedReceiptSchema>;
 export type ReceiptInput = z.infer<typeof ReceiptInputSchema>;

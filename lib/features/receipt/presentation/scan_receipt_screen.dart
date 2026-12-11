@@ -36,6 +36,7 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
   final List<String> _capturedPages = [];
   final List<String> _ocrResults = [];
   Map<String, dynamic>? _lastParsedData;
+  String? _qualityHint;
 
   @override
   void initState() {
@@ -92,17 +93,17 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
   }
 
   Future<void> _handleImageFile(File file) async {
-    setState(() => _isProcessing = true);
+    setState(() {
+      _isProcessing = true;
+      _qualityHint = null;
+    });
     try {
       final metrics = await OcrService.measureImageQuality(file);
       if (!metrics.isReadable) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(metrics.failureHint ?? 'Move closer and retake'),
-              backgroundColor: AppColors.error,
-            ),
-          );
+          setState(() {
+            _qualityHint = metrics.failureHint ?? 'Move closer and retake';
+          });
         }
         return;
       }
@@ -321,125 +322,90 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final doneLabel = _capturedPages.length > 1
+        ? 'Done (${_capturedPages.length})'
+        : 'Done';
+    final statusText = _qualityHint ??
+        (_lastParsedData?['source'] == 'gemini' ? 'Read by Gemini' : null);
 
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // ── Edge-to-Edge Live Camera Preview Viewfinder ──
-          _isCameraInitialized && _cameraController != null
-              ? SizedBox.expand(
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      width: _cameraController!.value.previewSize!.height,
-                      height: _cameraController!.value.previewSize!.width,
-                      child: CameraPreview(_cameraController!))))
-              : Container(color: Colors.black),
-
-          // ── Document-edge guide overlay ──
-          IgnorePointer(
-            child: Center(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 28, vertical: 120),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.45),
-                    width: 1.5,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // ── Top Bar Action Controls ──
-          Positioned(
-            top: topPadding + 16,
-            left: 16,
-            child: GestureDetector(
-              onTap: () => context.pop(),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white24)),
-                child: const Icon(Icons.close_rounded, color: Colors.white, size: 22)))),
-
-          if (_capturedPages.isNotEmpty)
-            Positioned(
-              top: topPadding + 16,
-              right: 68,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  minimumSize: const Size(48, 40),
-                ),
-                onPressed: _finishAndGoToPreview,
-                child: Text('Done (${_capturedPages.length})'),
-              ),
-            ),
-
-          Positioned(
-            top: topPadding + 16,
-            right: 16,
-            child: GestureDetector(
-              onTap: _toggleFlash,
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: _isFlashOn ? AppColors.warningBorder.withValues(alpha: 0.3) : Colors.black54,
-                  borderRadius: BorderRadius.circular(10),
-                  border: _isFlashOn ? Border.all(color: AppColors.warningBorder, width: 1.5) : Border.all(color: Colors.white24)),
-                child: Icon(
-                  _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                  color: _isFlashOn ? AppColors.warningBorder : Colors.white,
-                  size: 22)))),
-
-          // ── Thumbnail Strip Above Shutter ──
-          if (_capturedPages.isNotEmpty)
-            Positioned(
-              bottom: bottomPadding + 124,
-              left: spaceMd,
-              right: spaceMd,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: spaceSm),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
+          Column(
+            children: [
+              // ── Live Camera Preview Viewfinder (no overlapping bottom controls) ──
+              Expanded(
+                child: Stack(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        '${_capturedPages.length} ${_capturedPages.length == 1 ? 'page' : 'pages'}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white70),
-                      ),
-                    ),
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _capturedPages.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (context, index) => GestureDetector(
-                            onTap: () => _openPageViewer(index),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.file(
-                                File(_capturedPages[index]),
-                                width: 48,
-                                height: 48,
-                                fit: BoxFit.cover,
+                    _isCameraInitialized && _cameraController != null
+                        ? SizedBox.expand(
+                            child: FittedBox(
+                              fit: BoxFit.cover,
+                              child: SizedBox(
+                                width: _cameraController!.value.previewSize!.height,
+                                height: _cameraController!.value.previewSize!.width,
+                                child: CameraPreview(_cameraController!),
                               ),
                             ),
+                          )
+                        : Container(color: Colors.black),
+
+                    // ── Document-edge guide overlay ──
+                    IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 28, vertical: 80),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.45),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // ── Top Bar: Close & Flash only ──
+                    Positioned(
+                      top: topPadding + 16,
+                      left: 16,
+                      child: GestureDetector(
+                        onTap: () => context.pop(),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: topPadding + 16,
+                      right: 16,
+                      child: GestureDetector(
+                        onTap: _toggleFlash,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: _isFlashOn
+                                ? AppColors.warningBorder.withValues(alpha: 0.3)
+                                : Colors.black54,
+                            borderRadius: BorderRadius.circular(10),
+                            border: _isFlashOn
+                                ? Border.all(color: AppColors.warningBorder, width: 1.5)
+                                : Border.all(color: Colors.white24),
+                          ),
+                          child: Icon(
+                            _isFlashOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+                            color: _isFlashOn ? AppColors.warningBorder : Colors.white,
+                            size: 22,
                           ),
                         ),
                       ),
@@ -447,59 +413,147 @@ class _ScanReceiptScreenState extends ConsumerState<ScanReceiptScreen> with Widg
                   ],
                 ),
               ),
-            ),
 
-          // ── Bottom Action Control Deck ──
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              color: const Color(0xFF1A1A1A),
-              padding: EdgeInsets.only(
-                left: spaceXl, right: spaceXl, top: spaceLg,
-                bottom: bottomPadding + spaceLg),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    onTap: (_isPicking || _isProcessing) ? null : _importFromGallery,
-                    child: Opacity(
-                      opacity: (_isPicking || _isProcessing) ? 0.4 : 1.0,
-                      child: const _ControlBtn(icon: Icons.photo_library_outlined, label: 'Gallery'),
-                    )),
-                  GestureDetector(
-                    onTap: (_isPicking || _isProcessing) ? null : _captureLiveViewfinderPage,
-                    child: Opacity(
-                      opacity: (_isPicking || _isProcessing) ? 0.4 : 1.0,
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 4)),
-                        padding: const EdgeInsets.all(4),
-                        child: Container(
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle))),
-                    )),
-                  GestureDetector(
-                    onTap: () {
-                      if (_capturedPages.isNotEmpty) {
-                        _finishAndGoToPreview();
-                      } else {
-                        context.pushReplacement('/preview');
-                      }
-                    },
-                    child: const _ControlBtn(icon: Icons.edit_note_rounded, label: 'Manual')),
-                ]))),
+              // ── Status / Hint & Page Thumbnails ABOVE the bottom row ──
+              if (statusText != null || _capturedPages.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFF141414),
+                  padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (statusText != null)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _qualityHint != null
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.auto_awesome,
+                              size: 16,
+                              color: _qualityHint != null ? AppColors.warning : AppColors.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                statusText,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: _qualityHint != null
+                                          ? AppColors.warning
+                                          : Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (_capturedPages.isNotEmpty) ...[
+                        if (statusText != null) const SizedBox(height: spaceSm),
+                        SizedBox(
+                          height: 44,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _capturedPages.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 8),
+                            itemBuilder: (context, index) => GestureDetector(
+                              onTap: () => _openPageViewer(index),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.file(
+                                  File(_capturedPages[index]),
+                                  width: 44,
+                                  height: 44,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+              // ── Bottom Action Control Deck: Gallery, Capture, Done (equal spacing) ──
+              Container(
+                color: const Color(0xFF1A1A1A),
+                padding: EdgeInsets.only(
+                  left: spaceMd,
+                  right: spaceMd,
+                  top: spaceMd,
+                  bottom: bottomPadding + spaceMd,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: (_isPicking || _isProcessing) ? null : _importFromGallery,
+                        child: Opacity(
+                          opacity: (_isPicking || _isProcessing) ? 0.4 : 1.0,
+                          child: const _ControlBtn(
+                            icon: Icons.photo_library_outlined,
+                            label: 'Gallery',
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: GestureDetector(
+                          onTap: (_isPicking || _isProcessing) ? null : _captureLiveViewfinderPage,
+                          child: Opacity(
+                            opacity: (_isPicking || _isProcessing) ? 0.4 : 1.0,
+                            child: Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 4),
+                              ),
+                              padding: const EdgeInsets.all(4),
+                              child: Container(
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: (_capturedPages.isNotEmpty && !_isProcessing)
+                            ? _finishAndGoToPreview
+                            : null,
+                        child: Opacity(
+                          opacity: (_capturedPages.isNotEmpty && !_isProcessing) ? 1.0 : 0.4,
+                          child: _ControlBtn(
+                            icon: Icons.check_circle_outline_rounded,
+                            label: doneLabel,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
 
           // Processing Pipeline Overlay
           if (_isProcessing)
             _ProcessingOverlay(
               isFirebaseAvailable: ref.watch(firebaseAvailableProvider),
             ),
-        ]));
+        ],
+      ),
+    );
   }
 }
 
