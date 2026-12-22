@@ -246,7 +246,6 @@ class _Section extends StatelessWidget {
 class _MenuItem extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Widget? trailing;
   final bool isDark;
   final Color cardBg;
   final Color textPrimary;
@@ -263,7 +262,6 @@ class _MenuItem extends StatelessWidget {
     required this.textPrimary,
     required this.textSec,
     required this.onTap,
-    this.trailing,
     this.iconColor,
     this.isLast = false,
   });
@@ -293,7 +291,7 @@ class _MenuItem extends StatelessWidget {
               const SizedBox(width: spaceMd),
               Expanded(
                 child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, color: textPrimary))),
-              trailing ?? Icon(Icons.chevron_right_rounded, color: textSec, size: 20),
+              Icon(Icons.chevron_right_rounded, color: textSec, size: 20),
             ]))));
   }
 }

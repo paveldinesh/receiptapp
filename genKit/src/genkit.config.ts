@@ -12,5 +12,5 @@ export const ai = genkit({
       apiKey: apiKey,
     }),
   ],
-  model: 'googleai/gemini-2.0-flash-lite',
+  model: 'googleai/gemini-2.5-flash-lite',
 });

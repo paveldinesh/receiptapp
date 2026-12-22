@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import '../data/auth_repository.dart';
 import 'auth_controller.dart';
 import '../../../theme/app_colors.dart';
 import '../../../core/constants/spacing.dart';
@@ -147,6 +149,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 height: 22,
                                 child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                             : const Text('Sign In'))),
+                    const SizedBox(height: spaceMd),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        key: const Key('google-sign-in-button'),
+                        onPressed: authState.isLoading
+                            ? null
+                            : () async {
+                                try {
+                                  final user = await ref.read(authRepositoryProvider).signInWithGoogle();
+                                  if (user != null && context.mounted) {
+                                    context.go('/home');
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(e.toString().replaceFirst('Exception: ', '')),
+                                        backgroundColor: AppColors.error,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: SvgPicture.asset('assets/icons/google_g.svg', width: 20, height: 20),
+                        label: const Text('Continue with Google'),
+                      ),
+                    ),
                   ])),
 
               // ── Register link ─────────────────────────────────────────────────
